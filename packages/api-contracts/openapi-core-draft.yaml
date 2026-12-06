@@ -1,0 +1,1824 @@
+openapi: 3.1.0
+info:
+  title: Formivaro core API design draft
+  version: 0.1.0
+  description: Partial contract for review, not production. Provider callbacks, admin
+    endpoints and other inventory are intentionally deferred. Rules requiring business
+    validation are documented in LLD.
+servers:
+- url: /api/v1
+security:
+- bearerAuth: []
+paths:
+  /quotes:
+    post:
+      operationId: createQuote
+      summary: createQuote
+      description: Server calculates price; approved gym and eligible plan only.
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteRequest'
+  /orders:
+    post:
+      operationId: createOrder
+      summary: createOrder
+      description: Server derives amount from quote; pending until verified capture.
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderRequest'
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      summary: getOrder
+      description: Purchaser only; verified state.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+  /media/uploads:
+    post:
+      operationId: createUploadIntent
+      summary: createUploadIntent
+      description: Scope and type validated; signed direct upload; no public access.
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadIntent'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+  /media/uploads/{id}/complete:
+    post:
+      operationId: completeUpload
+      summary: completeUpload
+      description: Validate object checksum and quarantine before ready.
+      responses:
+        '202':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetStatus'
+          headers:
+            Location:
+              description: Status resource URL
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadComplete'
+  /food-scans:
+    post:
+      operationId: createFoodScan
+      summary: createFoodScan
+      description: Ready private food asset only; atomic quota reservation and job
+        creation.
+      responses:
+        '202':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+          headers:
+            Location:
+              description: Status resource URL
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanRequest'
+  /food-scans/{id}:
+    get:
+      operationId: getFoodScan
+      summary: getFoodScan
+      description: Owner-only; candidates are estimates, not saved meals.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+  /food-scans/{id}/confirm:
+    post:
+      operationId: confirmFoodScan
+      summary: confirmFoodScan
+      description: Explicit review; server calculates nutrient values and prevents
+        duplicate meals.
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meal'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmScan'
+  /me/meals:
+    post:
+      operationId: createManualMeal
+      summary: createManualMeal
+      description: Manual provenance and user-scoped mutation ID.
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meal'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualMeal'
+  /me/workout-questionnaires:
+    post:
+      operationId: createQuestionnaire
+      summary: createQuestionnaire
+      description: Adult-only; safety constraints and server validation.
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Questionnaire'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionnaireRequest'
+  /me/workout-plans:
+    post:
+      operationId: generateWorkoutPlan
+      summary: generateWorkoutPlan
+      description: Validated template fallback; exact requested days or safe rejection.
+      responses:
+        '202':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+          headers:
+            Location:
+              description: Status resource URL
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+  /me/workout-plans/{id}:
+    get:
+      operationId: getWorkoutPlan
+      summary: getWorkoutPlan
+      description: Owner only, reviewed exercise references and seven unique weekdays.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutPlan'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+  /me/activity/batches:
+    post:
+      operationId: syncActivity
+      summary: syncActivity
+      description: Consent and version checks; source deduplication; 500 is a proposed
+        technical cap.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchResult'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityBatch'
+  /me/progress:
+    get:
+      operationId: getProgress
+      summary: getProgress
+      description: Rolling 12 months; unknown is null; day buckets only in core draft.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Progress'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+  /me/exports:
+    post:
+      operationId: requestExport
+      summary: requestExport
+      description: Step-up auth required; private async export.
+      responses:
+        '202':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+          headers:
+            Location:
+              description: Status resource URL
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacyRequest'
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      summary: getJob
+      description: Owner-only status and optional result identifier.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid business input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Quota or rate limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+        traceId:
+          type: string
+      required:
+      - type
+      - title
+      - status
+      - code
+      - traceId
+    QuoteRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        gymId: *id001
+        planVersionId: *id001
+        offerCode:
+          type: string
+          maxLength: 80
+      required:
+      - gymId
+      - planVersionId
+    Quote:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        currency: &id003
+          type: string
+          pattern: ^[A-Z]{3}$
+        baseMinor: &id002
+          type: integer
+          format: int64
+          minimum: 0
+        discountMinor: *id002
+        taxMinor: *id002
+        totalMinor: *id002
+        expiresAt: &id004
+          type: string
+          format: date-time
+      required:
+      - id
+      - currency
+      - baseMinor
+      - discountMinor
+      - taxMinor
+      - totalMinor
+      - expiresAt
+    OrderRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        quoteId: *id001
+      required:
+      - quoteId
+    Order:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        state:
+          type: string
+          enum:
+          - CREATED
+          - PENDING
+          - PAID
+          - FAILED
+          - CANCELLED
+        currency: *id003
+        totalMinor: *id002
+        providerOrderId:
+          type: string
+        membershipId: *id001
+      required:
+      - id
+      - state
+      - currency
+      - totalMinor
+    UploadRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        purpose:
+          type: string
+          enum:
+          - FOOD_PHOTO
+          - FOOD_VIDEO
+          - GYM_SHOWCASE
+          - PROGRESS_PHOTO
+        mimeType:
+          type: string
+        bytes:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+          pattern: ^[a-fA-F0-9]{64}$
+        gymId: *id001
+      required:
+      - purpose
+      - mimeType
+      - bytes
+      - sha256
+    UploadIntent:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        assetId: *id001
+        uploadUrl:
+          type: string
+          format: uri
+        requiredHeaders:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt: *id004
+      required:
+      - id
+      - assetId
+      - uploadUrl
+      - requiredHeaders
+      - expiresAt
+    UploadComplete:
+      type: object
+      additionalProperties: false
+      properties:
+        sha256:
+          type: string
+          pattern: ^[a-fA-F0-9]{64}$
+      required:
+      - sha256
+    AssetStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        state:
+          type: string
+          enum:
+          - QUARANTINED
+          - VALIDATING
+          - READY
+          - REJECTED
+          - DELETED
+      required:
+      - id
+      - state
+    ScanRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        assetId: *id001
+      required:
+      - assetId
+    Job:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        state:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - REVIEW_REQUIRED
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+        resultId: *id001
+        errorCode:
+          type: string
+      required:
+      - id
+      - state
+    Candidate:
+      type: object
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+        foodId: *id001
+        minGrams: &id005
+          type: number
+          minimum: 0
+        maxGrams: *id005
+        uncertainty:
+          type: string
+      required:
+      - label
+      - uncertainty
+    Scan:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        jobId: *id001
+        state:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - REVIEW_REQUIRED
+          - CONFIRMED
+          - FAILED
+          - CANCELLED
+        reviewVersion:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Candidate'
+        errorCode:
+          type: string
+      required:
+      - id
+      - jobId
+      - state
+      - reviewVersion
+    CatalogueMealItem:
+      type: object
+      additionalProperties: false
+      properties:
+        nutrientVersionId: *id001
+        grams: &id006
+          type: number
+          exclusiveMinimum: 0
+      required:
+      - nutrientVersionId
+      - grams
+    ManualMealItem:
+      type: object
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        grams: *id006
+        kcal: *id005
+        proteinG: *id005
+        carbsG: *id005
+        fatG: *id005
+        source:
+          type: string
+          enum:
+          - USER_LABEL
+          - USER_ESTIMATE
+      required:
+      - label
+      - grams
+      - kcal
+      - proteinG
+      - carbsG
+      - fatG
+      - source
+    MealItemInput:
+      oneOf:
+      - $ref: '#/components/schemas/CatalogueMealItem'
+      - $ref: '#/components/schemas/ManualMealItem'
+    ConfirmScan:
+      type: object
+      additionalProperties: false
+      properties:
+        eatenAt: *id004
+        timeZone: &id007
+          type: string
+          example: Asia/Kolkata
+        mealType: &id008
+          type: string
+          enum:
+          - BREAKFAST
+          - LUNCH
+          - DINNER
+          - SNACK
+          - OTHER
+        items: &id009
+          type: array
+          items:
+            $ref: '#/components/schemas/MealItemInput'
+          minItems: 1
+        reviewVersion:
+          type: integer
+          minimum: 1
+      required:
+      - eatenAt
+      - timeZone
+      - mealType
+      - items
+      - reviewVersion
+    ManualMeal:
+      type: object
+      additionalProperties: false
+      properties:
+        eatenAt: *id004
+        timeZone: *id007
+        mealType: *id008
+        items: *id009
+        clientMutationId: *id001
+      required:
+      - eatenAt
+      - timeZone
+      - mealType
+      - items
+      - clientMutationId
+    Meal:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        eatenAt: *id004
+        localDate:
+          type: string
+          format: date
+        totalKcal: *id005
+        proteinG: *id005
+        carbsG: *id005
+        fatG: *id005
+        version:
+          type: integer
+          minimum: 0
+      required:
+      - id
+      - eatenAt
+      - localDate
+      - totalKcal
+      - proteinG
+      - carbsG
+      - fatG
+      - version
+    QuestionnaireRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        goal:
+          type: string
+          enum:
+          - GENERAL_FITNESS
+          - MUSCLE_BUILDING
+          - STRENGTH
+          - MOBILITY
+          - WEIGHT_MANAGEMENT
+        experience:
+          type: string
+          enum:
+          - BEGINNER
+          - INTERMEDIATE
+          - ADVANCED
+        weekdays:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+        equipment:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+        durationMinutes:
+          type: integer
+          minimum: 1
+        limitationFlags:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      required:
+      - goal
+      - experience
+      - weekdays
+      - equipment
+      - durationMinutes
+    Questionnaire:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        revision:
+          type: integer
+          minimum: 1
+      required:
+      - id
+      - revision
+    PlanRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        questionnaireId: *id001
+      required:
+      - questionnaireId
+    PlanExercise:
+      type: object
+      additionalProperties: false
+      properties:
+        exerciseId: *id001
+        name:
+          type: string
+        animationAssetId: *id001
+        sets:
+          type: integer
+          minimum: 1
+        repMin:
+          type: integer
+          minimum: 1
+        repMax:
+          type: integer
+          minimum: 1
+        durationSeconds:
+          type: integer
+          minimum: 1
+        restSeconds:
+          type: integer
+          minimum: 0
+      required:
+      - exerciseId
+      - name
+      - animationAssetId
+      - restSeconds
+    PlanDay:
+      type: object
+      additionalProperties: false
+      properties:
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+        kind:
+          type: string
+          enum:
+          - WORKOUT
+          - RECOVERY
+          - REST
+        exercises:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanExercise'
+      required:
+      - weekday
+      - kind
+      - exercises
+    WorkoutPlan:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        revision:
+          type: integer
+          minimum: 1
+        source:
+          type: string
+          enum:
+          - TEMPLATE
+          - AI_ASSISTED
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanDay'
+          minItems: 7
+          maxItems: 7
+      required:
+      - id
+      - revision
+      - source
+      - days
+    Observation:
+      type: object
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          enum:
+          - HEALTHKIT
+          - HEALTH_CONNECT
+          - MANUAL
+        sourceRecordId:
+          type: string
+          minLength: 1
+        metric:
+          type: string
+          enum:
+          - STEPS
+          - ACTIVE_ENERGY
+          - TOTAL_ENERGY
+        startAt: *id004
+        endAt: *id004
+        value: *id005
+        unit:
+          type: string
+          enum:
+          - COUNT
+          - KCAL
+        revision:
+          type: integer
+          minimum: 0
+        deleted:
+          type: boolean
+      required:
+      - source
+      - sourceRecordId
+      - metric
+      - startAt
+      - endAt
+      - value
+      - unit
+      - revision
+      - deleted
+    ActivityBatch:
+      type: object
+      additionalProperties: false
+      properties:
+        batchId: *id001
+        observations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Observation'
+          minItems: 1
+          maxItems: 500
+      required:
+      - batchId
+      - observations
+    BatchResult:
+      type: object
+      additionalProperties: false
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+        ignored:
+          type: integer
+          minimum: 0
+        rejected:
+          type: integer
+          minimum: 0
+        rejections:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              index:
+                type: integer
+                minimum: 0
+              code:
+                type: string
+            required:
+            - index
+            - code
+      required:
+      - accepted
+      - ignored
+      - rejected
+      - rejections
+    ProgressDay:
+      type: object
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+        consumedKcal:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+        activeKcal:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+        totalKcal:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+        coverage:
+          type: string
+          enum:
+          - KNOWN
+          - PARTIAL
+          - UNKNOWN
+      required:
+      - date
+      - consumedKcal
+      - activeKcal
+      - totalKcal
+      - coverage
+    Progress:
+      type: object
+      additionalProperties: false
+      properties:
+        timeZone:
+          type: string
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProgressDay'
+      required:
+      - timeZone
+      - days
+    PrivacyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        categories:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          uniqueItems: true
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+      required:
+      - categories

@@ -1,0 +1,16 @@
+.env
+.env.local
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/target/
+**/node_modules/
+**/dist/
+**/.dart_tool/
+**/build/
+**/.flutter-plugins*
+**/local.properties
+**/Pods/
+**/xcuserdata/
+.DS_Store
+.idea/

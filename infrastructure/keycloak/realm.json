@@ -1,0 +1,41 @@
+{
+  "realm": "formivaro",
+  "enabled": true,
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "PLATFORM_ADMIN"
+      },
+      {
+        "name": "GYM_ADMIN"
+      },
+      {
+        "name": "GYM_STAFF"
+      },
+      {
+        "name": "TRAINER"
+      },
+      {
+        "name": "MEMBER"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "formivaro-admin",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ]
+}
