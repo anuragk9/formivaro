@@ -14,8 +14,8 @@ Adds a bearer-only Spring resource server with issuer, signature, expiry and aud
 Start existing postgres/keycloak containers. Stop/restart Spring Boot with `bash scripts/start-backend.sh`. V2 is additive; never edit V1 or run `flyway clean`.
 
 ```
-curl -i http://localhost:8080/api/v1/status
-curl -i http://localhost:8080/api/v1/me
+curl -i http://localhost:8082/api/v1/status
+curl -i http://localhost:8082/api/v1/me
 python3 scripts/auth-smoke.py
 ```
 

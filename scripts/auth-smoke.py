@@ -12,7 +12,7 @@ import urllib.error
 import webbrowser
 
 ISSUER = 'http://localhost:8081/realms/formivaro'
-API = 'http://127.0.0.1:8080/api/v1'
+API = 'http://127.0.0.1:8082/api/v1'
 CLIENT = 'formivaro-local-cli'
 REDIRECT = 'http://127.0.0.1:8765/callback'
 verifier = secrets.token_urlsafe(64)

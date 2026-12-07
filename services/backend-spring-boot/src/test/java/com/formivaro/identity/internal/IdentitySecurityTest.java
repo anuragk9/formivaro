@@ -25,6 +25,8 @@ class IdentitySecurityTest {
     @Test void anonymousIsDenied() throws Exception {
         mvc.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/me/provision")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me/preferences")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/v1/me/preferences")).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
     @Test void authenticatedProfileDoesNotGrantAdultEligibility() throws Exception {
