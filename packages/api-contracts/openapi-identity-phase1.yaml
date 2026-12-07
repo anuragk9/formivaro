@@ -1,0 +1,54 @@
+openapi: 3.0.3
+info:
+  title: Formivaro identity slice
+  version: 0.2.0
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /me/provision:
+    post:
+      summary: Provision the authenticated subject idempotently
+      operationId: provisionMe
+      responses:
+        '200':
+          description: Current account (created or existing)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401': {description: Missing or invalid access token}
+        '403': {description: Account unavailable}
+  /me:
+    get:
+      summary: Read the authenticated user's account only
+      operationId: getMe
+      responses:
+        '200':
+          description: Current account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401': {description: Missing or invalid access token}
+        '403': {description: Account unavailable}
+        '404': {description: Account not provisioned}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Profile:
+      type: object
+      required: [id, status, adultVerified, timeZone, locale, displayName, version]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [ACTIVE]}
+        adultVerified: {type: boolean}
+        timeZone: {type: string}
+        locale: {type: string}
+        displayName: {type: string, nullable: true}
+        version: {type: integer, format: int64}

@@ -24,3 +24,7 @@ Ctrl+C in native service terminals, then `docker compose down` from root. Volume
 
 ## Next milestone
 Phase 1: Keycloak OIDC authorization code + PKCE, resource server JWT issuer/audience validation, user provisioning, gym registration/verification, tenant-scoped role assignments, PostgreSQL RLS and integration tests. No domain endpoint may be exposed before authorisation tests pass. Pricing, provider terms, AI benchmarks and licensing remain release gates.
+
+## Phase 1A authentication
+
+See [authentication setup and verification](docs/development/phase1-authentication.md). This is a backend-only first slice, not the complete production login flow.
