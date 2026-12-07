@@ -8,6 +8,16 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://127.0.0.1:5432/formivaro}
     username: ${DATABASE_USER:formivaro}
     password: ${POSTGRES_PASSWORD}
+  mvc:
+    problemdetails:
+      enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8081/realms/formivaro}
+          jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:8081/realms/formivaro/protocol/openid-connect/certs}
+          audiences: [formivaro-api]
   flyway:
     enabled: true
 management:
