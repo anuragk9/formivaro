@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:formivaro/main.dart';
 import 'package:formivaro/src/preview_state.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 Future<void> enterPreview(WidgetTester tester) async {
   await tester.pumpWidget(const FormivaroApp());
@@ -19,6 +20,11 @@ Future<void> enterPreview(WidgetTester tester) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+  });
   test('sample state totals, eligibility and reset', () {
     final state = PreviewState();
     addTearDown(state.dispose);
