@@ -1,14 +1,119 @@
 openapi: 3.0.3
 info:
   title: Formivaro personal nutrition diary
-  version: 0.4.0
-  description: Personal nutrition diary and USDA catalogue. Verified adult accounts only.
+  version: 0.5.0
+  description: Personal nutrition diary, USDA and Indian catalogue, optional photo suggestions. Verified adult accounts only.
 servers:
 - url: http://127.0.0.1:8082
   description: Local development
 security:
 - bearerAuth: []
 paths:
+  /api/v1/me/nutrition/indian:
+    get:
+      operationId: searchIndianFoods
+      parameters:
+      - {name: q, in: query, schema: {type: string, maxLength: 120, default: ''}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 250, default: 1}}
+      responses:
+        '200':
+          description: Recipe-based Indian food labels, 20 per page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [foods, hasMore, attribution]
+                properties:
+                  foods:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, serving, servingGrams, kcalPer100g, proteinPer100g, carbsPer100g, fatPer100g, sourceUrl]
+                      properties:
+                        id: {type: string}
+                        name: {type: string}
+                        slug: {type: string}
+                        preparation: {type: string}
+                        serving: {type: string}
+                        servingGrams: {type: number}
+                        kcalPer100g: {type: number}
+                        proteinPer100g: {type: number}
+                        carbsPer100g: {type: number}
+                        fatPer100g: {type: number}
+                        sourceUrl: {type: string}
+                        fdcIds: {type: string}
+                  hasMore: {type: boolean}
+                  attribution: {type: string}
+        '400': {description: Invalid query}
+        '401': {description: Authentication required}
+        '403': {description: Adult eligibility required}
+        '503': {description: Catalogue not configured}
+  /api/v1/me/nutrition/indian/{id}:
+    put:
+      operationId: importIndianFood
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Imported or existing personal recipe estimate
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Food'}
+        '401': {description: Authentication required}
+        '403': {description: Adult eligibility required}
+        '404': {description: Dish not found}
+        '503': {description: Catalogue not configured}
+  /api/v1/me/nutrition/photo-suggestions:
+    get:
+      operationId: photoScanStatus
+      responses:
+        '200':
+          description: Photo scanner configuration status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: {type: boolean}
+        '401': {description: Authentication required}
+        '403': {description: Adult eligibility required}
+    post:
+      operationId: suggestMealFoods
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image, consent]
+              properties:
+                image: {type: string, format: binary, description: JPEG or PNG under 1000000 bytes}
+                consent: {type: boolean, description: Must be true after explicit consent}
+      responses:
+        '200':
+          description: Unconfirmed food suggestions only; no diary writes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 8
+                    items:
+                      type: object
+                      required: [name, estimatedGrams]
+                      properties:
+                        name: {type: string}
+                        estimatedGrams: {type: integer, nullable: true, minimum: 1, maximum: 2000}
+        '400': {description: Invalid image or consent}
+        '401': {description: Authentication required}
+        '403': {description: Adult eligibility required}
+        '413': {description: Upload too large}
+        '429': {description: Quota busy}
+        '503': {description: Scanner disabled or unavailable}
   /api/v1/me/nutrition/catalog:
     get:
       operationId: searchPublicFood
@@ -316,6 +421,7 @@ components:
           enum:
           - USER_PROVIDED
           - USDA_FDC
+          - KATORI_INDIAN
       required:
       - id
       - name

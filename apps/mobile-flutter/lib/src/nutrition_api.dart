@@ -84,6 +84,35 @@ class PublicFoodPage {
   final bool hasMore;
 }
 
+class IndianFoodHit {
+  IndianFoodHit.fromJson(Map<String, dynamic> j)
+    : id = j['id'] as String,
+      name = j['name'] as String,
+      serving = j['serving'] as String,
+      servingGrams = (j['servingGrams'] as num).toDouble(),
+      kcal = (j['kcalPer100g'] as num).toDouble();
+  final String id, name, serving;
+  final double servingGrams, kcal;
+}
+
+class IndianFoodPage {
+  IndianFoodPage.fromJson(Map<String, dynamic> j)
+    : foods = (j['foods'] as List)
+          .map((e) => IndianFoodHit.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      hasMore = j['hasMore'] as bool;
+  final List<IndianFoodHit> foods;
+  final bool hasMore;
+}
+
+class PhotoSuggestion {
+  PhotoSuggestion.fromJson(Map<String, dynamic> j)
+    : name = j['name'] as String,
+      grams = (j['estimatedGrams'] as num?)?.toDouble();
+  final String name;
+  final double? grams;
+}
+
 class DiaryEntry {
   DiaryEntry.fromJson(Map<String, dynamic> j)
     : id = j['id'] as String,
@@ -214,6 +243,67 @@ class NutritionApi {
   Future<PersonalFood> importPublic(int fdcId) async => PersonalFood.fromJson(
     await _request('PUT', '/catalog/$fdcId') as Map<String, dynamic>,
   );
+  Future<IndianFoodPage> searchIndian(String q, {int page = 1}) async =>
+      IndianFoodPage.fromJson(
+        await _request('GET', '/indian', query: {'q': q, 'page': '$page'})
+            as Map<String, dynamic>,
+      );
+  Future<PersonalFood> importIndian(String id) async => PersonalFood.fromJson(
+    await _request('PUT', '/indian/${Uri.encodeComponent(id)}')
+        as Map<String, dynamic>,
+  );
+  Future<bool> photoEnabled() async =>
+      (await _request('GET', '/photo-suggestions')
+          as Map<String, dynamic>)['enabled'] ==
+      true;
+  Future<List<PhotoSuggestion>> scanPhoto(List<int> bytes) async {
+    checkEndpoints();
+    if (bytes.isEmpty || bytes.length > 1000000)
+      throw const NutritionFailure('Use a JPEG or PNG under 1 MB.');
+    final access = await token();
+    final req =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse('$base/api/v1/me/nutrition/photo-suggestions'),
+          )
+          ..followRedirects = false
+          ..headers['Authorization'] = 'Bearer $access'
+          ..fields['consent'] = 'true'
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              'image',
+              bytes,
+              filename: 'meal-photo',
+            ),
+          );
+    final http.Response response;
+    try {
+      response = await (() async => http.Response.fromStream(
+        await client.send(req),
+      ))().timeout(const Duration(seconds: 40));
+    } catch (_) {
+      throw const NutritionFailure(
+        'Photo request interrupted. No meal was logged.',
+      );
+    }
+    if (response.statusCode != 200)
+      throw NutritionFailure(
+        'Photo scan unavailable (HTTP ${response.statusCode}). Try a smaller photo or log manually.',
+        status: response.statusCode,
+      );
+    try {
+      final result =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      return (result['items'] as List)
+          .map((e) => PhotoSuggestion.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      throw const NutritionFailure(
+        'Invalid photo recognition response. No meal was logged.',
+      );
+    }
+  }
+
   Future<PersonalFood> createFood(String id, Map<String, Object?> data) async =>
       PersonalFood.fromJson(
         await _request('PUT', '/foods/$id', data: data) as Map<String, dynamic>,

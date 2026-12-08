@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'account_session.dart';
 import 'design.dart';
 import 'nutrition_api.dart';
@@ -37,6 +38,7 @@ class NutritionScreenState extends State<NutritionScreen> {
   bool get canLeaveTab => !_busy && _pending == null;
   late DateTime _date;
   NutritionDay? _day;
+  List<PhotoSuggestion> _suggestions = [];
   bool _busy = false, _blocked = false, _sessionEnded = false;
   String _error = '';
   Future<void> Function()? _pending;
@@ -114,6 +116,7 @@ class NutritionScreenState extends State<NutritionScreen> {
     setState(() {
       _date = DateTime.utc(d.year, d.month, d.day);
       _day = null;
+      _suggestions = [];
     });
     await _load();
   }
@@ -173,11 +176,90 @@ class NutritionScreenState extends State<NutritionScreen> {
     }
   }
 
-  Future<void> _add(String meal) async {
+  Future<void> _scan() async {
+    if (!_enabled) return;
+    await _run(() async {
+      if (!await _api.photoEnabled())
+        throw const NutritionFailure(
+          'Photo scanner is disabled. You can still log foods manually.',
+        );
+      if (!mounted) return;
+      final source = await showDialog<ImageSource>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Scan a meal (beta)'),
+          content: const Text(
+            'Your selected food photo will be sent to Google Gemini for recognition. Use only meal images without faces or private details. Free-tier content may be used to improve Google products. Portions are estimates; nothing is saved until you confirm.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, ImageSource.gallery),
+              child: const Text('Agree & gallery'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, ImageSource.camera),
+              child: const Text('Agree & camera'),
+            ),
+          ],
+        ),
+      );
+      if (source == null || !mounted) return;
+      final photo = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 75,
+        requestFullMetadata: false,
+      );
+      if (photo == null || !mounted) return;
+      if (await photo.length() > 1000000)
+        throw const NutritionFailure('Choose a JPEG or PNG photo under 1 MB.');
+      final bytes = await photo.readAsBytes();
+      if (!mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Send this meal photo?'),
+          content: Image.memory(
+            bytes,
+            fit: BoxFit.contain,
+            height: 220,
+            errorBuilder: (_, _, _) =>
+                const Text('Preview unavailable. Use a JPEG or PNG.'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Analyze photo'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+      final results = await _api.scanPhoto(bytes);
+      if (mounted)
+        setState(() {
+          _suggestions = results;
+          if (results.isEmpty)
+            _error =
+                'No clear foods recognized. Try another photo or log manually.';
+        });
+    });
+  }
+
+  Future<void> _add(String meal, {PhotoSuggestion? suggestion}) async {
     final picked = await showDialog<_FoodSelection>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _FoodPicker(api: _api),
+      builder: (_) => _FoodPicker(api: _api, initialQuery: suggestion?.name),
     );
     if (!mounted || picked == null) return;
     if (picked.failure != null) {
@@ -189,7 +271,13 @@ class NutritionScreenState extends State<NutritionScreen> {
     final food = picked.food!;
     final input = await showDialog<_Portion>(
       context: context,
-      builder: (_) => _PortionDialog(name: food.name, meal: meal, food: food),
+      builder: (_) => _PortionDialog(
+        name: food.name,
+        meal: meal,
+        food: food,
+        initialGrams: suggestion?.grams ?? picked.servingGrams ?? 100,
+        requireExplicitGrams: suggestion != null && suggestion.grams == null,
+      ),
     );
     if (!mounted || input == null) return;
     final id = newNutritionId();
@@ -200,6 +288,8 @@ class NutritionScreenState extends State<NutritionScreen> {
       'grams': input.grams,
       'expectedVersion': null,
     };
+    // Remove the suggestion once a write is initiated; uncertain writes retain their exact retry ID.
+    if (suggestion != null) setState(() => _suggestions.remove(suggestion));
     await _write(() async {
       await _api.saveEntry(id, data);
     });
@@ -408,9 +498,45 @@ class NutritionScreenState extends State<NutritionScreen> {
             icon: const Icon(Icons.add),
             label: const Text('Create food from nutrition label'),
           ),
-          const Notice(
-            'Search saved foods or USDA FoodData Central using Add food. Photo scanning is coming later.',
+          OutlinedButton.icon(
+            onPressed: _enabled ? _scan : null,
+            icon: const Icon(Icons.camera_alt_outlined),
+            label: const Text('Scan meal photo (beta)'),
           ),
+          const Notice(
+            'Search saved foods, Indian dishes or USDA using Add food. Photos suggest foods only; confirm the matching food and portion.',
+          ),
+          if (_suggestions.isNotEmpty)
+            Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Photo suggestions — review each item'),
+                  const Notice(
+                    'AI may be wrong about ingredients or weight. Select a catalogue food, choose the meal and confirm grams before logging.',
+                  ),
+                  for (final item in _suggestions)
+                    ListTile(
+                      title: Text(item.name),
+                      subtitle: Text(
+                        item.grams == null
+                            ? 'Portion unknown'
+                            : 'Approx. ${_number(item.grams!)} g',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Dismiss ${item.name}',
+                        onPressed: _enabled
+                            ? () => setState(() => _suggestions.remove(item))
+                            : null,
+                        icon: const Icon(Icons.close),
+                      ),
+                      onTap: _enabled
+                          ? () => _add('LUNCH', suggestion: item)
+                          : null,
+                    ),
+                ],
+              ),
+            ),
           for (final meal in mealNames.entries)
             Panel(
               child: Column(
@@ -513,14 +639,16 @@ class NutritionScreenState extends State<NutritionScreen> {
 }
 
 class _FoodSelection {
-  const _FoodSelection(this.food, {this.failure});
+  const _FoodSelection(this.food, {this.failure, this.servingGrams});
   final PersonalFood? food;
   final Exception? failure;
+  final double? servingGrams;
 }
 
 class _FoodPicker extends StatefulWidget {
-  const _FoodPicker({required this.api});
+  const _FoodPicker({required this.api, this.initialQuery});
   final NutritionApi api;
+  final String? initialQuery;
   @override
   State<_FoodPicker> createState() => _FoodPickerState();
 }
@@ -529,12 +657,18 @@ class _FoodPickerState extends State<_FoodPicker> {
   final query = TextEditingController();
   List<PersonalFood> foods = [];
   List<PublicFoodHit> publicFoods = [];
-  bool busy = false, more = false, publicMode = false, searched = false;
+  List<IndianFoodHit> indianFoods = [];
+  bool busy = false, more = false, searched = false;
+  int mode = 0;
   int page = 1;
   String error = '', activeQuery = '';
   @override
   void initState() {
     super.initState();
+    if (widget.initialQuery != null) {
+      mode = 1;
+      query.text = widget.initialQuery!;
+    }
     search();
   }
 
@@ -544,19 +678,19 @@ class _FoodPickerState extends State<_FoodPicker> {
     super.dispose();
   }
 
-  void changeMode(bool value) {
-    if (busy || value == publicMode) return;
+  void changeMode(int value) {
+    if (busy || value == mode) return;
     setState(() {
-      publicMode = value;
+      mode = value;
       foods = [];
       publicFoods = [];
+      indianFoods = [];
       more = false;
       searched = false;
       error = '';
       page = 1;
-      query.clear();
     });
-    if (!value) search();
+    if (mode != 2 || query.text.trim().length >= 2) search();
   }
 
   void handleFailure(Exception e) {
@@ -574,7 +708,7 @@ class _FoodPickerState extends State<_FoodPicker> {
 
   Future<void> search({bool next = false}) async {
     if (busy) return;
-    if (!next && publicMode && query.text.trim().length < 2) {
+    if (!next && mode == 2 && query.text.trim().length < 2) {
       setState(() => error = 'Enter at least two characters.');
       return;
     }
@@ -584,6 +718,7 @@ class _FoodPickerState extends State<_FoodPicker> {
       if (!next) {
         foods = [];
         publicFoods = [];
+        indianFoods = [];
         more = false;
         page = 1;
         activeQuery = query.text.trim();
@@ -591,7 +726,19 @@ class _FoodPickerState extends State<_FoodPicker> {
       searched = true;
     });
     try {
-      if (publicMode) {
+      if (mode == 1) {
+        final requestedPage = next ? page + 1 : 1;
+        final result = await widget.api.searchIndian(
+          activeQuery,
+          page: requestedPage,
+        );
+        if (mounted)
+          setState(() {
+            indianFoods = [...indianFoods, ...result.foods];
+            more = result.hasMore;
+            page = requestedPage;
+          });
+      } else if (mode == 2) {
         final requestedPage = next ? page + 1 : 1;
         final result = await widget.api.searchPublic(
           activeQuery,
@@ -620,6 +767,33 @@ class _FoodPickerState extends State<_FoodPicker> {
       handleFailure(e);
     } catch (_) {
       if (mounted) setState(() => error = 'Could not load foods. Try again.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> importIndian(IndianFoodHit hit) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final result = await widget.api.importIndian(hit.id);
+      if (mounted)
+        Navigator.pop(
+          context,
+          _FoodSelection(result, servingGrams: hit.servingGrams),
+        );
+    } on NutritionFailure catch (e) {
+      handleFailure(e);
+    } on AccountFailure catch (e) {
+      handleFailure(e);
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => error = 'Could not import this Indian dish. Retry safely.',
+        );
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -664,13 +838,18 @@ class _FoodPickerState extends State<_FoodPicker> {
               children: [
                 ChoiceChip(
                   label: const Text('Saved foods'),
-                  selected: !publicMode,
-                  onSelected: busy ? null : (_) => changeMode(false),
+                  selected: mode == 0,
+                  onSelected: busy ? null : (_) => changeMode(0),
                 ),
                 ChoiceChip(
-                  label: const Text('Public database'),
-                  selected: publicMode,
-                  onSelected: busy ? null : (_) => changeMode(true),
+                  label: const Text('Indian foods'),
+                  selected: mode == 1,
+                  onSelected: busy ? null : (_) => changeMode(1),
+                ),
+                ChoiceChip(
+                  label: const Text('USDA'),
+                  selected: mode == 2,
+                  onSelected: busy ? null : (_) => changeMode(2),
                 ),
               ],
             ),
@@ -681,8 +860,10 @@ class _FoodPickerState extends State<_FoodPicker> {
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => search(),
               decoration: InputDecoration(
-                labelText: publicMode
+                labelText: mode == 2
                     ? 'Search USDA foods'
+                    : mode == 1
+                    ? 'Search Indian dishes'
                     : 'Search your foods',
                 suffixIcon: IconButton(
                   onPressed: busy ? null : () => search(),
@@ -695,7 +876,26 @@ class _FoodPickerState extends State<_FoodPicker> {
               child: ListView(
                 children: [
                   if (error.isNotEmpty) Notice(error),
-                  if (publicMode) ...[
+                  if (mode == 1) ...[
+                    const Notice(
+                      'Data: Katori Indian food nutrition dataset, getkatori.com/data (CC BY 4.0). Recipe estimates; preparation and serving weights vary.',
+                    ),
+                    if (searched &&
+                        indianFoods.isEmpty &&
+                        !busy &&
+                        error.isEmpty)
+                      const Text(
+                        'No matching Indian dishes. Try another name or USDA.',
+                      ),
+                    for (final hit in indianFoods)
+                      ListTile(
+                        title: Text(hit.name),
+                        subtitle: Text(
+                          '${_number(hit.kcal)} kcal / 100 g · ${hit.serving}',
+                        ),
+                        onTap: busy ? null : () => importIndian(hit),
+                      ),
+                  ] else if (mode == 2) ...[
                     const Notice(
                       'Source: USDA FoodData Central. Search terms are sent to USDA; do not enter personal information. Select a result to save its reference label and review the portion.',
                     ),
@@ -721,7 +921,11 @@ class _FoodPickerState extends State<_FoodPicker> {
                       ListTile(
                         title: Text(food.name),
                         subtitle: Text(
-                          '${_number(food.per100g.kcal)} kcal / 100 g · ${food.source == "USDA_FDC" ? "USDA" : "Custom"}',
+                          '${_number(food.per100g.kcal)} kcal / 100 g · ${food.source == "USDA_FDC"
+                              ? "USDA"
+                              : food.source == "KATORI_INDIAN"
+                              ? "Katori · estimate"
+                              : "Custom"}',
                         ),
                         onTap: busy
                             ? null
@@ -862,10 +1066,12 @@ class _PortionDialog extends StatefulWidget {
     required this.meal,
     this.initialGrams = 100,
     this.food,
+    this.requireExplicitGrams = false,
   });
   final String name, meal;
   final double initialGrams;
   final PersonalFood? food;
+  final bool requireExplicitGrams;
   @override
   State<_PortionDialog> createState() => _PortionDialogState();
 }
@@ -874,9 +1080,11 @@ class _PortionDialogState extends State<_PortionDialog> {
   final keyForm = GlobalKey<FormState>();
   late String meal = widget.meal;
   late final grams = TextEditingController(
-    text: widget.initialGrams
-        .toStringAsFixed(3)
-        .replaceFirst(RegExp(r'\.?0+$'), ''),
+    text: widget.requireExplicitGrams
+        ? ''
+        : widget.initialGrams
+              .toStringAsFixed(3)
+              .replaceFirst(RegExp(r'\.?0+$'), ''),
   );
   @override
   void dispose() {
@@ -924,7 +1132,11 @@ class _PortionDialogState extends State<_PortionDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(
-                    '${food.source == "USDA_FDC" ? "USDA FoodData Central" : "Custom label"} · Per 100 g: ${_number(food.per100g.kcal)} kcal, P ${_number(food.per100g.protein)} g, C ${_number(food.per100g.carbs)} g, F ${_number(food.per100g.fat)} g',
+                    '${food.source == "USDA_FDC"
+                        ? "USDA FoodData Central"
+                        : food.source == "KATORI_INDIAN"
+                        ? "Katori · getkatori.com/data (CC BY 4.0), recipe estimate"
+                        : "Custom label"} · Per 100 g: ${_number(food.per100g.kcal)} kcal, P ${_number(food.per100g.protein)} g, C ${_number(food.per100g.carbs)} g, F ${_number(food.per100g.fat)} g',
                   ),
                 ),
               if (value != null && food != null)

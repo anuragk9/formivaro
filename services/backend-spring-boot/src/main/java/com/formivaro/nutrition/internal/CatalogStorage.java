@@ -28,6 +28,22 @@ class CatalogStorage {
             """,owner,f.id(),f.name(),f.kcalPer100g(),f.proteinPer100g(),f.carbsPer100g(),f.fatPer100g(),fdcId);
         return find(owner,fdcId).orElseThrow();
     }
+    @Transactional public NutritionService.Food saveIndian(Jwt jwt,String id,NutritionService.FoodInput input){
+        var owner=accounts.requireVerifiedAdult(jwt).id();
+        var old=findIndian(owner,id); if(old.isPresent())return old.get();
+        var f=NutritionService.validateFood(UUID.randomUUID(),input);
+        jdbc.update("""
+            insert into nutrition.food(user_id,id,name,kcal_per_100g,protein_per_100g,carbs_per_100g,fat_per_100g,source,indian_id)
+            values (?,?,?,?,?,?,?,'KATORI_INDIAN',?)
+            """,owner,f.id(),f.name(),f.kcalPer100g(),f.proteinPer100g(),f.carbsPer100g(),f.fatPer100g(),id);
+        return findIndian(owner,id).orElseThrow();
+    }
+    private Optional<NutritionService.Food> findIndian(UUID owner,String id){
+        return jdbc.query("""
+            select id,name,kcal_per_100g,protein_per_100g,carbs_per_100g,fat_per_100g,source
+            from nutrition.food where user_id=? and indian_id=?
+            """,NutritionService::mapFood,owner,id).stream().findFirst();
+    }
     private Optional<NutritionService.Food> find(UUID owner,long fdcId){
         return jdbc.query("""
             select id,name,kcal_per_100g,protein_per_100g,carbs_per_100g,fat_per_100g,source

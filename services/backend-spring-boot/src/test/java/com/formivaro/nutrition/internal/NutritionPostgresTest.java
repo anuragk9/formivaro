@@ -124,4 +124,15 @@ class NutritionPostgresTest {
         var e=tx.execute(s->nutrition.saveEntry(a,UUID.randomUUID(),entry(first.id(),today(),"150",null)));
         assertEquals(d("300.00"),e.nutrients().kcal());
     }
+    @Test void importsIndianFoodOncePerOwner() {
+        var a=account(true); var b=account(true); var unverified=account(false);
+        var store=new CatalogStorage(jdbc,new FitnessAccountAccess(identity,jdbc));
+        String ref="2026.11.17:synthetic:home";
+        var first=tx.execute(s->store.saveIndian(a,ref,food()));
+        assertEquals("KATORI_INDIAN",first.source());
+        assertEquals(first,tx.execute(s->store.saveIndian(a,ref,food())));
+        assertNotEquals(first.id(),tx.execute(s->store.saveIndian(b,ref,food())).id());
+        status(403,()->tx.execute(s->store.saveIndian(unverified,ref,food())));
+        assertEquals(d("300.00"),tx.execute(s->nutrition.saveEntry(a,UUID.randomUUID(),entry(first.id(),today(),"150",null))).nutrients().kcal());
+    }
 }
