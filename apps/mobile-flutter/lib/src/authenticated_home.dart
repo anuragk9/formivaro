@@ -6,6 +6,9 @@ import 'nutrition_api.dart';
 import 'nutrition_screen.dart';
 import 'workout_api.dart';
 import 'workout_screen.dart';
+import 'wellness_api.dart';
+import 'wellness_panel.dart';
+import 'device_activity.dart';
 
 bool canEnterFitnessHome({
   required bool loaded,
@@ -66,6 +69,13 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
   final _workoutKey = GlobalKey<WorkoutScreenState>();
   final _progressKey = GlobalKey<WorkoutScreenState>();
   late final _workoutApi = WorkoutApi(_api);
+  late final _wellnessApi = WellnessApi(_api);
+  WellnessHistory? _wellness;
+  String _wellnessError = '', _activityMessage = '';
+  DeviceActivity? _activity;
+  String? _activityDate;
+  int _wellnessDays = 7;
+  bool _showWellness = false;
   NutritionDay? _day;
   bool _busy = false, _opening = false;
   String _error = '';
@@ -94,6 +104,7 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
       final date = diaryDate(accountToday(widget.timeZone));
       final result = await _api.day(date);
       if (mounted) setState(() => _day = result);
+      if (mounted) await _fetchWellness();
     } on AccountFailure catch (e) {
       if (mounted) await widget.accessLost(e.message);
     } on NutritionFailure catch (e) {
@@ -109,6 +120,110 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _fetchWellness() async {
+    if (!mounted) return;
+    setState(() {
+      _wellness = null;
+      _wellnessError = '';
+    });
+    try {
+      final result = await _wellnessApi.history(_wellnessDays);
+      if (mounted) setState(() => _wellness = result);
+    } on AccountFailure catch (e) {
+      if (mounted) await widget.accessLost(e.message);
+    } on NutritionFailure catch (e) {
+      if (mounted && e.blocked)
+        await widget.accessLost(e.message);
+      else if (mounted)
+        setState(() => _wellnessError = e.message);
+    } catch (_) {
+      if (mounted)
+        setState(() => _wellnessError = 'Could not load wellness history.');
+    }
+  }
+
+  Future<void> _loadWellness([int? days]) async {
+    if (_locked || !mounted) return;
+    setState(() {
+      _busy = true;
+      if (days != null) _wellnessDays = days;
+    });
+    try {
+      await _fetchWellness();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveWellness(WellnessDay value) async {
+    if (_locked || !mounted) return;
+    setState(() {
+      _busy = true;
+      _wellnessError = '';
+    });
+    try {
+      await _wellnessApi.save(value);
+      if (mounted) await _fetchWellness();
+    } on AccountFailure catch (e) {
+      if (mounted) await widget.accessLost(e.message);
+    } on NutritionFailure catch (e) {
+      if (mounted && e.blocked)
+        await widget.accessLost(e.message);
+      else if (mounted)
+        setState(() {
+          _wellness = null;
+          _wellnessError = e.message;
+        });
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _wellness = null;
+          _wellnessError = 'Save result unknown. Refresh before editing.';
+        });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _readActivity() async {
+    if (_locked || !mounted) return;
+    final date = diaryDate(accountToday(widget.timeZone));
+    setState(() {
+      _busy = true;
+      _activity = null;
+      _activityDate = null;
+      _activityMessage = '';
+    });
+    try {
+      final value = await readDeviceActivity(widget.timeZone);
+      if (mounted)
+        setState(() {
+          _activity = value;
+          _activityDate = date;
+          if (value.steps == null && value.activeKcal == null)
+            _activityMessage =
+                'No readable activity samples. Check permissions or add sample data on your device.';
+        });
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _activityMessage =
+              'Device activity unavailable. Check health permissions and device setup.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _toggleProgress(bool wellness) {
+    if (_locked ||
+        !(_progressKey.currentState?.canLeaveTab ?? true) ||
+        wellness == _showWellness)
+      return;
+    setState(() => _showWellness = wellness);
+    if (wellness) _loadWellness();
   }
 
   void _selectTab(int value) {
@@ -135,7 +250,13 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
       if (value == 3) _progressMounted = true;
     });
     if (value == 0) _load();
-    if (value == 3) _progressKey.currentState?.refresh();
+    if (value == 3) {
+      if (_showWellness) {
+        _loadWellness();
+      } else {
+        _progressKey.currentState?.refresh();
+      }
+    }
   }
 
   void _openDiary() => _selectTab(1);
@@ -278,10 +399,18 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
           ],
         ),
       ),
-      const Panel(
-        child: Notice(
-          'Activity, hydration and body measurements will appear when tracking is connected. View logged workout sets in Progress.',
-        ),
+      WellnessPanel(
+        history: _wellness,
+        date: diaryDate(accountToday(widget.timeZone)),
+        busy: _locked,
+        error: _wellnessError,
+        onRefresh: () => _loadWellness(),
+        onSave: _saveWellness,
+        activity: _activityDate == diaryDate(accountToday(widget.timeZone))
+            ? _activity
+            : null,
+        onActivity: _readActivity,
+        activityMessage: _activityMessage,
       ),
     ];
   }
@@ -396,12 +525,45 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
                             : const SizedBox.shrink())
                       : index == 3
                       ? (_progressMounted
-                            ? WorkoutScreen(
-                                key: _progressKey,
-                                api: _workoutApi,
-                                zone: widget.timeZone,
-                                onAccessLost: widget.accessLost,
-                                progress: true,
+                            ? Column(
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      ChoiceChip(
+                                        label: const Text('Workout history'),
+                                        selected: !_showWellness,
+                                        onSelected: _locked
+                                            ? null
+                                            : (_) => _toggleProgress(false),
+                                      ),
+                                      ChoiceChip(
+                                        label: const Text('Wellness'),
+                                        selected: _showWellness,
+                                        onSelected: _locked
+                                            ? null
+                                            : (_) => _toggleProgress(true),
+                                      ),
+                                    ],
+                                  ),
+                                  Expanded(
+                                    child: _showWellness
+                                        ? WellnessCharts(
+                                            history: _wellness,
+                                            days: _wellnessDays,
+                                            busy: _locked,
+                                            error: _wellnessError,
+                                            onRange: _loadWellness,
+                                          )
+                                        : WorkoutScreen(
+                                            key: _progressKey,
+                                            api: _workoutApi,
+                                            zone: widget.timeZone,
+                                            onAccessLost: widget.accessLost,
+                                            progress: true,
+                                          ),
+                                  ),
+                                ],
                               )
                             : const SizedBox.shrink())
                       : PageBody(

@@ -9,9 +9,11 @@ dependencies:
     sdk: flutter
   flutter_appauth: ^13.2.0
   flutter_secure_storage: ^11.2.0
+  health: 14.0.0
   http: ^1.5.0
   image_picker: ^1.2.4
   material_ui: ^1.12.0
+  permission_handler: ^13.1.1
   timezone: ^0.11.2
 dev_dependencies:
   flutter_test:

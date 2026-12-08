@@ -86,5 +86,9 @@
 	<string>Take a meal photo to suggest foods for your diary.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a meal photo to suggest foods for your diary.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Formivaro reads your steps and active energy only when you request it. This data stays on this device.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Formivaro does not write health data in this release.</string>
 </dict>
 </plist>

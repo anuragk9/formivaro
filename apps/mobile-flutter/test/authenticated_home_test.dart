@@ -35,6 +35,17 @@ void main() {
     (tester) async {
       var requests = 0, opened = 0, edited = 0, signedOut = 0;
       final client = MockClient((request) async {
+        if (request.url.path.endsWith('/wellness/history')) {
+          final now = accountToday('UTC');
+          return http.Response(
+            jsonEncode({
+              'from': diaryDate(now.subtract(const Duration(days: 6))),
+              'to': diaryDate(now),
+              'days': [],
+            }),
+            200,
+          );
+        }
         if (request.url.path.endsWith('/workout/plan')) {
           return http.Response(
             jsonEncode({
@@ -181,6 +192,17 @@ void main() {
       var requests = 0, legacyOpened = 0;
       String? failure;
       final client = MockClient((request) async {
+        if (request.url.path.endsWith('/wellness/history')) {
+          final now = accountToday('UTC');
+          return http.Response(
+            jsonEncode({
+              'from': diaryDate(now.subtract(const Duration(days: 6))),
+              'to': diaryDate(now),
+              'days': [],
+            }),
+            200,
+          );
+        }
         requests++;
         if (requests > 1) return http.Response('', 403);
         return http.Response(

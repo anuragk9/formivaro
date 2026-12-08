@@ -34,6 +34,8 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/v1/me/workout/plan", "/api/v1/me/workout/exercises", "/api/v1/me/workout/history").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/me/workout/sets/*").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/me/workout/sets/*").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/me/wellness/history").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/v1/me/wellness/days/*").authenticated()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
             .build();
