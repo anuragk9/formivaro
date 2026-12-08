@@ -21,6 +21,8 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/v1/status", "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/me/provision").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/me/preferences").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/v1/me/preferences").authenticated()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
             .build();

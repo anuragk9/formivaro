@@ -1,3 +1,4 @@
+import 'account_screen.dart';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -120,15 +121,13 @@ class WelcomeScreen extends StatelessWidget {
             child: const Text('Explore the preview'),
           ),
           OutlinedButton(
-            onPressed: () => showPending(
-              context,
-              'Account sign-in',
-              'Secure Keycloak sign-in and registration will be connected in the next increment. This build does not ask for passwords or create accounts.',
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const AccountScreen()),
             ),
             child: const Text('Sign in / Create account'),
           ),
           const Notice(
-            'Development preview only. Use sample data; nothing is stored after the app closes. For adults only.',
+            'Dashboard preview uses sample data only. Signed-in preferences are saved separately. For adults only.',
           ),
         ],
       ),
@@ -969,7 +968,7 @@ class ProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             const Notice(
-              'No signed-in account. Preview entries are kept in memory and cleared on reset or process restart.',
+              'Sample dashboard only. Account preferences are saved separately. Preview entries clear on reset or restart.',
             ),
             const SizedBox(height: 12),
             OutlinedButton(
@@ -1034,7 +1033,7 @@ class _BackendStatusState extends State<BackendStatus> {
     try {
       const base = String.fromEnvironment(
         'API_BASE_URL',
-        defaultValue: 'http://127.0.0.1:8080',
+        defaultValue: 'http://127.0.0.1:8082',
       );
       final response = await http
           .get(Uri.parse('$base/api/v1/status'))

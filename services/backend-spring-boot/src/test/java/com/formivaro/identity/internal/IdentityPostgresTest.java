@@ -60,4 +60,20 @@ class IdentityPostgresTest {
     @Test void unknownSubjectCannotReadOtherAccount() {
         assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.get(token("unknown"))).getStatusCode().value());
     }
+    @Test void fitnessPreferencesArePersistentAndPrivate() {
+        provision("prefs-a"); provision("prefs-b");
+        var controller = new FitnessPreferencesController(service, jdbc);
+        var prefs = new FitnessPreferencesController.Preferences("Build strength", "Beginner", "Gym", java.util.List.of(0,2,4), 45, true);
+        assertEquals(204, controller.read(token("prefs-a")).getStatusCode().value());
+        tx.execute(t -> controller.save(token("prefs-a"), prefs));
+        assertEquals(prefs, controller.read(token("prefs-a")).getBody());
+        assertEquals(204, controller.read(token("prefs-b")).getStatusCode().value());
+        assertFalse(service.get(token("prefs-a")).adultVerified());
+        var invalid = new FitnessPreferencesController.Preferences("Build strength", "Beginner", "Gym", java.util.List.of(0,0),45,true);
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> tx.execute(t -> controller.save(token("prefs-a"),invalid))).getStatusCode().value());
+        var notAdult = new FitnessPreferencesController.Preferences("Build strength", "Beginner", "Gym", java.util.List.of(0),45,false);
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> tx.execute(t -> controller.save(token("prefs-a"),notAdult))).getStatusCode().value());
+        jdbc.update("update identity.user_account set status='LOCKED' where id=?", service.get(token("prefs-a")).id());
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> controller.read(token("prefs-a"))).getStatusCode().value());
+    }
 }
