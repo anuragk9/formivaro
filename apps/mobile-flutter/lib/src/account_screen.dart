@@ -4,6 +4,7 @@ import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:http/http.dart' as http;
 import 'design.dart';
 import 'account_session.dart';
+import 'nutrition_screen.dart';
 
 /// Development account screen with opt-in native secure session storage.
 class AccountScreen extends StatefulWidget {
@@ -29,6 +30,8 @@ class _AccountScreenState extends State<AccountScreen> {
   final auth = const FlutterAppAuth();
   final client = http.Client();
   final session = AccountSession();
+
+  String? nutritionTimeZone;
   bool remember = false;
   bool busy = false, attested = false, loaded = false, verified = false;
   String message = '',
@@ -45,6 +48,7 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   void resetPreferences() {
+    nutritionTimeZone = null;
     loaded = false;
     verified = false;
     attested = false;
@@ -127,6 +131,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final response = await request('/provision', method: 'POST');
     final profile = jsonDecode(response.body) as Map<String, dynamic>;
     verified = profile['adultVerified'] == true;
+    nutritionTimeZone = profile['timeZone'] as String?;
     final preferences = await request('/preferences');
     if (preferences.statusCode == 200) {
       final p = jsonDecode(preferences.body) as Map<String, dynamic>;
@@ -178,6 +183,26 @@ class _AccountScreenState extends State<AccountScreen> {
       message = 'Sign-in failed. Check Keycloak, secure storage and backend.';
       await clearAfterFailure();
     } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  // Phase 2A.2 nutrition route
+  Future<void> openNutrition() async {
+    final zone = nutritionTimeZone;
+    if (busy || !loaded || !verified || zone == null) return;
+    final ended = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => NutritionScreen(session: session, timeZone: zone),
+      ),
+    );
+    if (!mounted) return;
+    if (ended == true) {
+      setState(() {
+        busy = true;
+        message = 'Session ended. Sign in again.';
+      });
+      await clearAfterFailure();
       if (mounted) setState(() => busy = false);
     }
   }
@@ -325,6 +350,18 @@ class _AccountScreenState extends State<AccountScreen> {
                 child: const Text('Clear saved device session'),
               ),
             ] else ...[
+              FilledButton.icon(
+                onPressed: busy || !verified || nutritionTimeZone == null
+                    ? null
+                    : openNutrition,
+                icon: const Icon(Icons.restaurant_outlined),
+                label: const Text('Open nutrition diary'),
+              ),
+              if (!verified)
+                const Notice(
+                  'Nutrition diary requires verified adult eligibility. Self-attestation does not unlock it.',
+                ),
+
               Panel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,7 +382,7 @@ class _AccountScreenState extends State<AccountScreen> {
                     ),
                     const SizedBox(height: 8),
                     const Notice(
-                      'Basic preferences only. The adult eligibility gate and actual fitness records are not enabled.',
+                      'Nutrition is available only for verified adult accounts. Other fitness features remain in preview.',
                     ),
                     Material(
                       type: MaterialType.transparency,

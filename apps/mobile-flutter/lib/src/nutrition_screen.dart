@@ -1,0 +1,821 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:http/http.dart' as http;
+import 'account_session.dart';
+import 'design.dart';
+import 'nutrition_api.dart';
+
+String _number(double value) =>
+    value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
+class NutritionScreen extends StatefulWidget {
+  const NutritionScreen({
+    super.key,
+    required this.session,
+    required this.timeZone,
+  });
+  final AccountSession session;
+  final String timeZone;
+  @override
+  State<NutritionScreen> createState() => _NutritionScreenState();
+}
+
+class _NutritionScreenState extends State<NutritionScreen> {
+  final _client = http.Client();
+  late final _api = NutritionApi(
+    client: _client,
+    token: widget.session.accessToken,
+  );
+  late DateTime _date;
+  NutritionDay? _day;
+  bool _busy = false, _blocked = false, _sessionEnded = false;
+  String _error = '';
+  Future<void> Function()? _pending;
+
+  DateTime get _today => accountToday(widget.timeZone);
+  @override
+  void initState() {
+    super.initState();
+    try {
+      _date = _today;
+      _load();
+    } catch (_) {
+      _date = DateTime.now().toUtc();
+      _blocked = true;
+      _error = 'Unsupported account time zone. Contact support.';
+    }
+  }
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  Future<void> _run(
+    Future<void> Function() work, {
+    bool mutation = false,
+  }) async {
+    if (_busy || _blocked) return;
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      await work();
+      if (mutation) _pending = null;
+    } on AccountFailure catch (e) {
+      _blocked = true;
+      _sessionEnded = true;
+      _day = null;
+      _pending = null;
+      _error = e.message;
+    } on NutritionFailure catch (e) {
+      _error = e.message;
+      if (e.blocked) {
+        _blocked = true;
+        _sessionEnded = e.status == 401;
+        _day = null;
+        _pending = null;
+      } else if (mutation && !e.uncertain) {
+        _pending = null;
+        _day = null;
+      }
+    } catch (_) {
+      _error = 'Could not complete the request. Retry or refresh.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _fetch() async {
+    final result = await _api.day(diaryDate(_date));
+    if (mounted) setState(() => _day = result);
+  }
+
+  Future<void> _load() => _run(() async {
+    _day = null;
+    await _fetch();
+  });
+  Future<void> _changeDate(DateTime d) async {
+    if (_busy || _blocked || _pending != null) return;
+    setState(() {
+      _date = DateTime.utc(d.year, d.month, d.day);
+      _day = null;
+    });
+    await _load();
+  }
+
+  Future<void> _pickDate() async {
+    final today = _today;
+    final first = earliestDiaryDate(today);
+    final initial = _date.isBefore(first)
+        ? first
+        : (_date.isAfter(today) ? today : _date);
+    final d = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: today,
+    );
+    if (d != null && mounted) await _changeDate(d);
+  }
+
+  Future<void> _write(Future<void> Function() operation) async {
+    setState(() => _pending = operation);
+    await _retry();
+  }
+
+  Future<void> _retry() async {
+    final op = _pending;
+    if (op == null) return;
+    // Keep exactly the same UUID, version and request body on uncertain retries.
+    await _run(op, mutation: true);
+    if (mounted && !_blocked && _pending == null && _error.isEmpty)
+      await _load();
+  }
+
+  Future<void> _discardPending() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Stop retrying?'),
+        content: const Text(
+          'The server may already have saved this change. Refresh the diary and check before adding it again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Keep retrying'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Refresh instead'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true && mounted) {
+      setState(() => _pending = null);
+      await _load();
+    }
+  }
+
+  Future<void> _add(String meal) async {
+    final picked = await showDialog<_FoodSelection>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _FoodPicker(api: _api),
+    );
+    if (!mounted || picked == null) return;
+    if (picked.failure != null) {
+      await _run(() async {
+        throw picked.failure!;
+      });
+      return;
+    }
+    final food = picked.food!;
+    final input = await showDialog<_Portion>(
+      context: context,
+      builder: (_) => _PortionDialog(name: food.name, meal: meal, food: food),
+    );
+    if (!mounted || input == null) return;
+    final id = newNutritionId();
+    final data = <String, Object?>{
+      'foodId': food.id,
+      'date': diaryDate(_date),
+      'meal': input.meal,
+      'grams': input.grams,
+      'expectedVersion': null,
+    };
+    await _write(() async {
+      await _api.saveEntry(id, data);
+    });
+  }
+
+  Future<void> _createFood() async {
+    final data = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (_) => const _FoodForm(),
+    );
+    if (!mounted || data == null) return;
+    final id = newNutritionId();
+    await _write(() async {
+      await _api.createFood(id, data);
+    });
+    if (mounted && _pending == null && _error.isEmpty && !_blocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Food saved. Use Add food in any meal to log it.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _edit(DiaryEntry e) async {
+    final input = await showDialog<_Portion>(
+      context: context,
+      builder: (_) =>
+          _PortionDialog(name: e.foodName, meal: e.meal, initialGrams: e.grams),
+    );
+    if (!mounted || input == null) return;
+    final data = <String, Object?>{
+      'foodId': e.foodId,
+      'date': e.date,
+      'meal': input.meal,
+      'grams': input.grams,
+      'expectedVersion': e.version,
+    };
+    await _write(() async {
+      await _api.saveEntry(e.id, data);
+    });
+  }
+
+  Future<void> _delete(DiaryEntry e) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Remove this entry?'),
+        content: Text(e.foodName),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true && mounted)
+      await _write(() => _api.deleteEntry(e.id, e.version));
+  }
+
+  bool get _enabled => !_busy && !_blocked && _pending == null && _day != null;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final day = _day;
+    return PopScope(
+      canPop: !_busy && _pending == null && !_sessionEnded,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Nutrition diary'),
+          leading: IconButton(
+            tooltip: 'Back to account',
+            onPressed: _busy || _pending != null
+                ? null
+                : () {
+                    if (_sessionEnded) {
+                      Navigator.of(context).pop(true);
+                    } else {
+                      Navigator.of(context).pop();
+                    }
+                  },
+            icon: const Icon(Icons.arrow_back),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: _busy || _blocked || _pending != null ? null : _load,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: PageBody(
+            children: [
+              const SectionTitle(
+                'Fuel your day',
+                subtitle: 'Your private food diary · saved to your account',
+              ),
+              Panel(
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Previous day',
+                          onPressed:
+                              _busy ||
+                                  _blocked ||
+                                  _pending != null ||
+                                  !_date.isAfter(earliestDiaryDate(_today))
+                              ? null
+                              : () => _changeDate(
+                                  _date.subtract(const Duration(days: 1)),
+                                ),
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        Expanded(
+                          child: TextButton(
+                            onPressed: _busy || _blocked || _pending != null
+                                ? null
+                                : _pickDate,
+                            child: Text(diaryDate(_date)),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Next day',
+                          onPressed:
+                              _busy ||
+                                  _blocked ||
+                                  _pending != null ||
+                                  !_date.isBefore(_today)
+                              ? null
+                              : () => _changeDate(
+                                  _date.add(const Duration(days: 1)),
+                                ),
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'Account time zone: ${widget.timeZone}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              if (_busy) const LinearProgressIndicator(),
+              if (_error.isNotEmpty)
+                Semantics(
+                  liveRegion: true,
+                  child: Panel(child: Notice(_error)),
+                ),
+              if (_sessionEnded)
+                FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).pop(true),
+                  child: const Text('Return to sign-in'),
+                ),
+              if (_pending != null)
+                Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Notice(
+                        'The result is uncertain. Retry the same operation to avoid duplicate records.',
+                      ),
+                      FilledButton(
+                        onPressed: _busy ? null : _retry,
+                        child: const Text('Retry same operation'),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _discardPending,
+                        child: const Text('Stop retrying and refresh'),
+                      ),
+                    ],
+                  ),
+                ),
+              if (day != null) ...[
+                Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Logged energy'),
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(end: day.totals.kcal),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 250),
+                        builder: (context, value, _) => Text(
+                          '${_number(value)} kcal',
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(
+                                color: scheme.primary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 16,
+                        runSpacing: 8,
+                        children: [
+                          Text('Protein ${_number(day.totals.protein)} g'),
+                          Text('Carbs ${_number(day.totals.carbs)} g'),
+                          Text('Fat ${_number(day.totals.fat)} g'),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      const Notice(
+                        'Estimated from the nutrition values and portions you enter. No calorie target is set.',
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: _enabled ? _createFood : null,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Create food from nutrition label'),
+                ),
+                const Notice(
+                  'Photo scanning and public food search are coming later. Only your saved foods are available now.',
+                ),
+                for (final meal in mealNames.entries)
+                  Panel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                meal.value,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Add food to ${meal.value}',
+                              onPressed: _enabled ? () => _add(meal.key) : null,
+                              icon: const Icon(Icons.add_circle_outline),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '${_number(day.entries.where((e) => e.meal == meal.key).fold<double>(0, (a, e) => a + e.nutrients.kcal))} kcal',
+                        ),
+                        if (!day.entries.any((e) => e.meal == meal.key))
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10),
+                            child: Text('Nothing logged yet.'),
+                          ),
+                        for (final e in day.entries.where(
+                          (e) => e.meal == meal.key,
+                        )) ...[
+                          const Divider(),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(e.foodName),
+                                    Text(
+                                      '${_number(e.grams)} g · ${_number(e.nutrients.kcal)} kcal',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Edit ${e.foodName}',
+                                onPressed: _enabled ? () => _edit(e) : null,
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove ${e.foodName}',
+                                onPressed: _enabled ? () => _delete(e) : null,
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ] else if (!_busy && !_blocked && _pending == null)
+                OutlinedButton(
+                  onPressed: _load,
+                  child: const Text('Load diary'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FoodSelection {
+  const _FoodSelection(this.food, {this.failure});
+  final PersonalFood? food;
+  final Exception? failure;
+}
+
+class _FoodPicker extends StatefulWidget {
+  const _FoodPicker({required this.api});
+  final NutritionApi api;
+  @override
+  State<_FoodPicker> createState() => _FoodPickerState();
+}
+
+class _FoodPickerState extends State<_FoodPicker> {
+  final query = TextEditingController();
+  List<PersonalFood> foods = [];
+  bool busy = false, more = false;
+  String error = '', activeQuery = '';
+  @override
+  void initState() {
+    super.initState();
+    search();
+  }
+
+  @override
+  void dispose() {
+    query.dispose();
+    super.dispose();
+  }
+
+  Future<void> search({bool next = false}) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = '';
+      if (!next) {
+        foods = [];
+        more = false;
+        activeQuery = query.text.trim();
+      }
+    });
+    try {
+      final result = await widget.api.search(activeQuery, offset: foods.length);
+      if (mounted)
+        setState(() {
+          foods = [...foods, ...result];
+          more = result.length == 30;
+        });
+    } on NutritionFailure catch (e) {
+      if (mounted) {
+        if (e.blocked) {
+          Navigator.pop(context, _FoodSelection(null, failure: e));
+        } else {
+          setState(() => error = e.message);
+        }
+      }
+    } on AccountFailure catch (e) {
+      if (mounted) Navigator.pop(context, _FoodSelection(null, failure: e));
+    } catch (_) {
+      if (mounted) setState(() => error = 'Could not load foods. Try again.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: AlertDialog(
+      title: const Text('Choose a saved food'),
+      content: SizedBox(
+        width: 360,
+        height: 380,
+        child: Column(
+          children: [
+            TextField(
+              controller: query,
+              maxLength: 120,
+              enabled: !busy,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => search(),
+              decoration: InputDecoration(
+                labelText: 'Search your foods',
+                suffixIcon: IconButton(
+                  onPressed: busy ? null : () => search(),
+                  icon: const Icon(Icons.search),
+                ),
+              ),
+            ),
+            if (busy) const LinearProgressIndicator(),
+            if (error.isNotEmpty) Notice(error),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (foods.isEmpty && !busy && error.isEmpty)
+                    const Text(
+                      'No saved foods. Create one from a nutrition label first.',
+                    ),
+                  for (final food in foods)
+                    ListTile(
+                      title: Text(food.name),
+                      subtitle: Text(
+                        '${_number(food.per100g.kcal)} kcal / 100 g',
+                      ),
+                      onTap: busy
+                          ? null
+                          : () => Navigator.pop(context, _FoodSelection(food)),
+                    ),
+                  if (more)
+                    TextButton(
+                      onPressed: busy ? null : () => search(next: true),
+                      child: const Text('Load more'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _FoodForm extends StatefulWidget {
+  const _FoodForm();
+  @override
+  State<_FoodForm> createState() => _FoodFormState();
+}
+
+class _FoodFormState extends State<_FoodForm> {
+  final keyForm = GlobalKey<FormState>();
+  final name = TextEditingController();
+  final values = List.generate(4, (_) => TextEditingController());
+  String error = '';
+  @override
+  void dispose() {
+    name.dispose();
+    for (final c in values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void save() {
+    if (!keyForm.currentState!.validate()) return;
+    final n = [
+      for (var i = 0; i < 4; i++)
+        nutritionNumber(values[i].text, max: i == 0 ? 1000 : 100)!,
+    ];
+    if (n[1] + n[2] + n[3] > 100.0000001) {
+      setState(
+        () => error = 'Total protein, carbs and fat must not exceed 100 g.',
+      );
+      return;
+    }
+    Navigator.pop(context, <String, Object?>{
+      'name': name.text.trim(),
+      'kcalPer100g': n[0],
+      'proteinPer100g': n[1],
+      'carbsPer100g': n[2],
+      'fatPer100g': n[3],
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('New personal food'),
+    content: SingleChildScrollView(
+      child: Form(
+        key: keyForm,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Notice(
+              'Enter the label values per 100 grams, not per serving. Saved food labels are immutable.',
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: name,
+              maxLength: 120,
+              decoration: const InputDecoration(labelText: 'Food name'),
+              validator: (v) =>
+                  v == null || v.trim().isEmpty || v.trim().length > 120
+                  ? 'Enter a name'
+                  : null,
+            ),
+            for (var i = 0; i < 4; i++)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: TextFormField(
+                  controller: values[i],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: [
+                      'Energy (kcal)',
+                      'Protein (g)',
+                      'Carbohydrates (g)',
+                      'Fat (g)',
+                    ][i],
+                  ),
+                  validator: (v) =>
+                      nutritionNumber(v ?? '', max: i == 0 ? 1000 : 100) == null
+                      ? 'Enter a valid number (up to 3 decimals)'
+                      : null,
+                ),
+              ),
+            if (error.isNotEmpty) Notice(error),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: save, child: const Text('Save food')),
+    ],
+  );
+}
+
+class _Portion {
+  const _Portion(this.meal, this.grams);
+  final String meal;
+  final double grams;
+}
+
+class _PortionDialog extends StatefulWidget {
+  const _PortionDialog({
+    required this.name,
+    required this.meal,
+    this.initialGrams = 100,
+    this.food,
+  });
+  final String name, meal;
+  final double initialGrams;
+  final PersonalFood? food;
+  @override
+  State<_PortionDialog> createState() => _PortionDialogState();
+}
+
+class _PortionDialogState extends State<_PortionDialog> {
+  final keyForm = GlobalKey<FormState>();
+  late String meal = widget.meal;
+  late final grams = TextEditingController(
+    text: widget.initialGrams
+        .toStringAsFixed(3)
+        .replaceFirst(RegExp(r'\.?0+$'), ''),
+  );
+  @override
+  void dispose() {
+    grams.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = nutritionNumber(grams.text, max: 5000, positive: true);
+    final food = widget.food;
+    return AlertDialog(
+      title: Text(widget.name),
+      content: SingleChildScrollView(
+        child: Form(
+          key: keyForm,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final m in mealNames.entries)
+                    ChoiceChip(
+                      label: Text(m.value),
+                      selected: meal == m.key,
+                      onSelected: (_) => setState(() => meal = m.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: grams,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Portion (grams)'),
+                onChanged: (_) => setState(() {}),
+                validator: (v) =>
+                    nutritionNumber(v ?? '', max: 5000, positive: true) == null
+                    ? 'Enter 0.001–5000 g, max 3 decimals'
+                    : null,
+              ),
+              if (value != null && food != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    'Estimated ${_number(value * food.per100g.kcal / 100)} kcal',
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (keyForm.currentState!.validate())
+              Navigator.pop(context, _Portion(meal, value!));
+          },
+          child: const Text('Save entry'),
+        ),
+      ],
+    );
+  }
+}
