@@ -21,7 +21,7 @@ public class NutritionService {
     private final JdbcTemplate jdbc;
     private final FitnessAccountAccess accounts;
     private static final BigDecimal HUNDRED = new BigDecimal("100");
-    private static final String FOOD_COLUMNS = "id,name,kcal_per_100g,protein_per_100g,carbs_per_100g,fat_per_100g";
+    private static final String FOOD_COLUMNS = "id,name,kcal_per_100g,protein_per_100g,carbs_per_100g,fat_per_100g,source";
     private static final String ENTRY_SELECT = """
         select e.id,e.food_id,e.diary_date,e.meal,e.grams,e.version,f.name,
           round(e.grams*f.kcal_per_100g/100,2) as kcal,
@@ -155,9 +155,9 @@ public class NutritionService {
     private List<Entry> findEntry(UUID owner, UUID id) {
         return jdbc.query(ENTRY_SELECT + " where e.user_id=? and e.id=?",NutritionService::mapEntry,owner,id);
     }
-    private static Food mapFood(ResultSet rs,int row) throws SQLException {
+    static Food mapFood(ResultSet rs,int row) throws SQLException {
         return new Food(rs.getObject("id",UUID.class),rs.getString("name"),rs.getBigDecimal("kcal_per_100g"),
-            rs.getBigDecimal("protein_per_100g"),rs.getBigDecimal("carbs_per_100g"),rs.getBigDecimal("fat_per_100g"),"USER_PROVIDED");
+            rs.getBigDecimal("protein_per_100g"),rs.getBigDecimal("carbs_per_100g"),rs.getBigDecimal("fat_per_100g"),rs.getString("source"));
     }
     private static Entry mapEntry(ResultSet rs,int row) throws SQLException {
         return new Entry(rs.getObject("id",UUID.class),rs.getObject("food_id",UUID.class),rs.getString("name"),

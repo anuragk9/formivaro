@@ -1,15 +1,73 @@
 openapi: 3.0.3
 info:
   title: Formivaro personal nutrition diary
-  version: 0.3.0
-  description: Phase 2A backend contract. Verified adult accounts only. Manual user-provided
-    nutrition labels; no provider integration.
+  version: 0.4.0
+  description: Personal nutrition diary and USDA catalogue. Verified adult accounts only.
 servers:
 - url: http://127.0.0.1:8082
   description: Local development
 security:
 - bearerAuth: []
 paths:
+  /api/v1/me/nutrition/catalog:
+    get:
+      operationId: searchPublicFood
+      summary: Search USDA generic foods by name (20 upstream records per page)
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema: {type: string, minLength: 2, maxLength: 120}
+      - name: page
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 50, default: 1}
+      responses:
+        '200':
+          description: Filtered results (may be empty even when hasMore is true)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [foods, hasMore]
+                properties:
+                  foods:
+                    type: array
+                    items:
+                      type: object
+                      required: [fdcId, name, dataType]
+                      properties:
+                        fdcId: {type: integer, format: int64}
+                        name: {type: string}
+                        dataType: {type: string, enum: ['SR Legacy', 'Survey (FNDDS)']}
+                  hasMore: {type: boolean}
+        '400': {description: Invalid query}
+        '401': {description: Authentication required}
+        '403': {description: Adult eligibility required}
+        '429': {description: Provider quota busy}
+        '503': {description: Provider unavailable or not configured}
+  /api/v1/me/nutrition/catalog/{fdcId}:
+    put:
+      operationId: importPublicFood
+      summary: Save one immutable USDA label per account and FDC ID; retries return saved label
+      parameters:
+      - name: fdcId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Imported or existing personal food
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Food'
+        '400': {description: Invalid ID}
+        '401': {description: Authentication required}
+        '403': {description: Adult eligibility required}
+        '404': {description: Food not found}
+        '422': {description: Incomplete or unsupported nutrition label}
+        '429': {description: Provider quota busy}
+        '503': {description: Provider unavailable or not configured}
   /api/v1/me/nutrition/foods/{id}:
     put:
       operationId: createFood
@@ -257,6 +315,7 @@ components:
           type: string
           enum:
           - USER_PROVIDED
+          - USDA_FDC
       required:
       - id
       - name

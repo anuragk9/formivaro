@@ -54,14 +54,34 @@ class PersonalFood {
   PersonalFood.fromJson(Map<String, dynamic> j)
     : id = j['id'] as String,
       name = j['name'] as String,
+      source = j['source'] as String? ?? 'USER_PROVIDED',
       per100g = Nutrients(
         (j['kcalPer100g'] as num).toDouble(),
         (j['proteinPer100g'] as num).toDouble(),
         (j['carbsPer100g'] as num).toDouble(),
         (j['fatPer100g'] as num).toDouble(),
       );
-  final String id, name;
+  final String id, name, source;
   final Nutrients per100g;
+}
+
+class PublicFoodHit {
+  PublicFoodHit.fromJson(Map<String, dynamic> j)
+    : fdcId = j['fdcId'] as int,
+      name = j['name'] as String,
+      dataType = j['dataType'] as String;
+  final int fdcId;
+  final String name, dataType;
+}
+
+class PublicFoodPage {
+  PublicFoodPage.fromJson(Map<String, dynamic> j)
+    : foods = (j['foods'] as List)
+          .map((e) => PublicFoodHit.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      hasMore = j['hasMore'] as bool;
+  final List<PublicFoodHit> foods;
+  final bool hasMore;
 }
 
 class DiaryEntry {
@@ -160,7 +180,11 @@ class NutritionApi {
         'Nutrition access is unavailable. Adult eligibility and an active account are required.',
       404 => 'Record not found. Refresh your diary.',
       409 => 'The record changed or already exists. Refresh before editing.',
+      422 =>
+        'This food does not have a complete supported nutrition label. Choose another food.',
       429 => 'Too many requests. Try again later.',
+      503 =>
+        'Nutrition service temporarily unavailable. Try again or use saved foods.',
       _ => 'Nutrition service returned HTTP $code. Try again.',
     };
     throw NutritionFailure(message, status: code);
@@ -182,6 +206,14 @@ class NutritionApi {
               as List)
           .map((e) => PersonalFood.fromJson(e as Map<String, dynamic>))
           .toList();
+  Future<PublicFoodPage> searchPublic(String q, {int page = 1}) async =>
+      PublicFoodPage.fromJson(
+        await _request('GET', '/catalog', query: {'q': q, 'page': '$page'})
+            as Map<String, dynamic>,
+      );
+  Future<PersonalFood> importPublic(int fdcId) async => PersonalFood.fromJson(
+    await _request('PUT', '/catalog/$fdcId') as Map<String, dynamic>,
+  );
   Future<PersonalFood> createFood(String id, Map<String, Object?> data) async =>
       PersonalFood.fromJson(
         await _request('PUT', '/foods/$id', data: data) as Map<String, dynamic>,

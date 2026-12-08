@@ -398,7 +398,7 @@ class NutritionScreenState extends State<NutritionScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Notice(
-                  'Estimated from the nutrition values and portions you enter. No calorie target is set.',
+                  'Estimated from saved nutrition labels and the portions you enter. No calorie target is set.',
                 ),
               ],
             ),
@@ -409,7 +409,7 @@ class NutritionScreenState extends State<NutritionScreen> {
             label: const Text('Create food from nutrition label'),
           ),
           const Notice(
-            'Photo scanning and public food search are coming later. Only your saved foods are available now.',
+            'Search saved foods or USDA FoodData Central using Add food. Photo scanning is coming later.',
           ),
           for (final meal in mealNames.entries)
             Panel(
@@ -528,7 +528,9 @@ class _FoodPicker extends StatefulWidget {
 class _FoodPickerState extends State<_FoodPicker> {
   final query = TextEditingController();
   List<PersonalFood> foods = [];
-  bool busy = false, more = false;
+  List<PublicFoodHit> publicFoods = [];
+  bool busy = false, more = false, publicMode = false, searched = false;
+  int page = 1;
   String error = '', activeQuery = '';
   @override
   void initState() {
@@ -542,36 +544,106 @@ class _FoodPickerState extends State<_FoodPicker> {
     super.dispose();
   }
 
+  void changeMode(bool value) {
+    if (busy || value == publicMode) return;
+    setState(() {
+      publicMode = value;
+      foods = [];
+      publicFoods = [];
+      more = false;
+      searched = false;
+      error = '';
+      page = 1;
+      query.clear();
+    });
+    if (!value) search();
+  }
+
+  void handleFailure(Exception e) {
+    if (!mounted) return;
+    if (e is AccountFailure || (e is NutritionFailure && e.blocked)) {
+      Navigator.pop(context, _FoodSelection(null, failure: e));
+    } else {
+      setState(
+        () => error = e is NutritionFailure
+            ? e.message
+            : 'Could not load foods. Try again.',
+      );
+    }
+  }
+
   Future<void> search({bool next = false}) async {
     if (busy) return;
+    if (!next && publicMode && query.text.trim().length < 2) {
+      setState(() => error = 'Enter at least two characters.');
+      return;
+    }
     setState(() {
       busy = true;
       error = '';
       if (!next) {
         foods = [];
+        publicFoods = [];
         more = false;
+        page = 1;
         activeQuery = query.text.trim();
       }
+      searched = true;
     });
     try {
-      final result = await widget.api.search(activeQuery, offset: foods.length);
-      if (mounted)
-        setState(() {
-          foods = [...foods, ...result];
-          more = result.length == 30;
-        });
-    } on NutritionFailure catch (e) {
-      if (mounted) {
-        if (e.blocked) {
-          Navigator.pop(context, _FoodSelection(null, failure: e));
-        } else {
-          setState(() => error = e.message);
-        }
+      if (publicMode) {
+        final requestedPage = next ? page + 1 : 1;
+        final result = await widget.api.searchPublic(
+          activeQuery,
+          page: requestedPage,
+        );
+        if (mounted)
+          setState(() {
+            publicFoods = [...publicFoods, ...result.foods];
+            more = result.hasMore;
+            page = requestedPage;
+          });
+      } else {
+        final result = await widget.api.search(
+          activeQuery,
+          offset: foods.length,
+        );
+        if (mounted)
+          setState(() {
+            foods = [...foods, ...result];
+            more = result.length == 30;
+          });
       }
+    } on NutritionFailure catch (e) {
+      handleFailure(e);
     } on AccountFailure catch (e) {
-      if (mounted) Navigator.pop(context, _FoodSelection(null, failure: e));
+      handleFailure(e);
     } catch (_) {
       if (mounted) setState(() => error = 'Could not load foods. Try again.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> importFood(PublicFoodHit hit) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final result = await widget.api.importPublic(hit.fdcId);
+      if (mounted) Navigator.pop(context, _FoodSelection(result));
+    } on NutritionFailure catch (e) {
+      handleFailure(e);
+    } on AccountFailure catch (e) {
+      handleFailure(e);
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => error =
+              'Could not save this food. Select it again to retry safely.',
+        );
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -581,12 +653,27 @@ class _FoodPickerState extends State<_FoodPicker> {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: AlertDialog(
-      title: const Text('Choose a saved food'),
+      title: const Text('Choose food'),
       content: SizedBox(
         width: 360,
-        height: 380,
+        height: 420,
         child: Column(
           children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Saved foods'),
+                  selected: !publicMode,
+                  onSelected: busy ? null : (_) => changeMode(false),
+                ),
+                ChoiceChip(
+                  label: const Text('Public database'),
+                  selected: publicMode,
+                  onSelected: busy ? null : (_) => changeMode(true),
+                ),
+              ],
+            ),
             TextField(
               controller: query,
               maxLength: 120,
@@ -594,7 +681,9 @@ class _FoodPickerState extends State<_FoodPicker> {
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => search(),
               decoration: InputDecoration(
-                labelText: 'Search your foods',
+                labelText: publicMode
+                    ? 'Search USDA foods'
+                    : 'Search your foods',
                 suffixIcon: IconButton(
                   onPressed: busy ? null : () => search(),
                   icon: const Icon(Icons.search),
@@ -602,24 +691,44 @@ class _FoodPickerState extends State<_FoodPicker> {
               ),
             ),
             if (busy) const LinearProgressIndicator(),
-            if (error.isNotEmpty) Notice(error),
             Expanded(
               child: ListView(
                 children: [
-                  if (foods.isEmpty && !busy && error.isEmpty)
-                    const Text(
-                      'No saved foods. Create one from a nutrition label first.',
+                  if (error.isNotEmpty) Notice(error),
+                  if (publicMode) ...[
+                    const Notice(
+                      'Source: USDA FoodData Central. Search terms are sent to USDA; do not enter personal information. Select a result to save its reference label and review the portion.',
                     ),
-                  for (final food in foods)
-                    ListTile(
-                      title: Text(food.name),
-                      subtitle: Text(
-                        '${_number(food.per100g.kcal)} kcal / 100 g',
+                    if (searched &&
+                        publicFoods.isEmpty &&
+                        !busy &&
+                        error.isEmpty)
+                      const Text(
+                        'No supported foods on this page. Try another name or load more.',
                       ),
-                      onTap: busy
-                          ? null
-                          : () => Navigator.pop(context, _FoodSelection(food)),
-                    ),
+                    for (final hit in publicFoods)
+                      ListTile(
+                        title: Text(hit.name),
+                        subtitle: Text('USDA · ${hit.dataType}'),
+                        onTap: busy ? null : () => importFood(hit),
+                      ),
+                  ] else ...[
+                    if (foods.isEmpty && !busy && error.isEmpty)
+                      const Text(
+                        'No saved foods. Try the public database or create a custom food.',
+                      ),
+                    for (final food in foods)
+                      ListTile(
+                        title: Text(food.name),
+                        subtitle: Text(
+                          '${_number(food.per100g.kcal)} kcal / 100 g · ${food.source == "USDA_FDC" ? "USDA" : "Custom"}',
+                        ),
+                        onTap: busy
+                            ? null
+                            : () =>
+                                  Navigator.pop(context, _FoodSelection(food)),
+                      ),
+                  ],
                   if (more)
                     TextButton(
                       onPressed: busy ? null : () => search(next: true),
@@ -811,6 +920,13 @@ class _PortionDialogState extends State<_PortionDialog> {
                     ? 'Enter 0.001–5000 g, max 3 decimals'
                     : null,
               ),
+              if (food != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    '${food.source == "USDA_FDC" ? "USDA FoodData Central" : "Custom label"} · Per 100 g: ${_number(food.per100g.kcal)} kcal, P ${_number(food.per100g.protein)} g, C ${_number(food.per100g.carbs)} g, F ${_number(food.per100g.fat)} g',
+                  ),
+                ),
               if (value != null && food != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

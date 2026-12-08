@@ -108,4 +108,20 @@ class NutritionPostgresTest {
         status(409,()->tx.execute(s->nutrition.createFood(jwt,foodId,
             new NutritionService.FoodInput("Changed",d("200"),d("10"),d("30"),d("4")))));
     }
+    @Test void importsImmutableSourceOncePerAccount() {
+        var a=account(true); var b=account(true); var unverified=account(false);
+        var store=new CatalogStorage(jdbc,new FitnessAccountAccess(identity,jdbc));
+        long fdc=12345L;
+        var first=tx.execute(s->store.save(a,fdc,food()));
+        assertEquals("USDA_FDC",first.source());
+        assertEquals(first,tx.execute(s->store.save(a,fdc,new NutritionService.FoodInput("Changed",d("100"),d("10"),d("30"),d("4")))));
+        assertEquals(first,tx.execute(s->store.existing(a,fdc)).orElseThrow());
+        assertEquals(first,tx.execute(s->nutrition.search(a,"",30,0)).getFirst());
+        assertTrue(tx.execute(s->store.existing(b,fdc)).isEmpty());
+        assertNotEquals(first.id(),tx.execute(s->store.save(b,fdc,food())).id());
+        status(403,()->tx.execute(s->store.existing(unverified,fdc)));
+        status(409,()->tx.execute(s->nutrition.createFood(a,first.id(),food())));
+        var e=tx.execute(s->nutrition.saveEntry(a,UUID.randomUUID(),entry(first.id(),today(),"150",null)));
+        assertEquals(d("300.00"),e.nutrients().kcal());
+    }
 }
