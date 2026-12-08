@@ -1,0 +1,111 @@
+package com.formivaro.nutrition.internal;
+
+import com.formivaro.identity.FitnessAccountAccess;
+import com.formivaro.identity.internal.IdentityService;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import static org.junit.jupiter.api.Assertions.*;
+
+@Testcontainers
+class NutritionPostgresTest {
+    @Container static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17");
+    static JdbcTemplate jdbc;
+    static TransactionTemplate tx;
+    static IdentityService identity;
+    static NutritionService nutrition;
+
+    @BeforeAll static void setup() {
+        var ds = new DriverManagerDataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword());
+        Flyway.configure().dataSource(ds).target("3").load().migrate();
+        Flyway.configure().dataSource(ds).load().migrate();
+        jdbc = new JdbcTemplate(ds);
+        tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+        identity = new IdentityService(jdbc);
+        nutrition = new NutritionService(jdbc,new FitnessAccountAccess(identity,jdbc));
+    }
+    static Jwt account(boolean verified) {
+        var jwt=Jwt.withTokenValue("test").header("alg","RS256").issuer("http://localhost:8081/realms/formivaro")
+            .subject(UUID.randomUUID().toString()).issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300)).build();
+        var profile=tx.execute(s->identity.provision(jwt));
+        // Only a synthetic test fixture, not an application verification endpoint.
+        if (verified) jdbc.update("update identity.user_account set adult_verified_at=now() where id=?",profile.id());
+        return jwt;
+    }
+    static BigDecimal d(String s) { return new BigDecimal(s); }
+    static NutritionService.FoodInput food() {
+        return new NutritionService.FoodInput("Synthetic label",d("200"),d("10"),d("30"),d("4"));
+    }
+    static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
+    static NutritionService.EntryInput entry(UUID food,LocalDate date,String grams,Long version) {
+        return new NutritionService.EntryInput(food,date,NutritionService.Meal.LUNCH,d(grams),version);
+    }
+    static void status(int status,Runnable action) {
+        assertEquals(status,assertThrows(ResponseStatusException.class,action::run).getStatusCode().value());
+    }
+    @Test void savesSearchesCalculatesEditsAndDeletes() {
+        var jwt=account(true); var foodId=UUID.randomUUID(); var id=UUID.randomUUID(); var date=today();
+        var f=tx.execute(s->nutrition.createFood(jwt,foodId,food()));
+        assertEquals(f,tx.execute(s->nutrition.createFood(jwt,foodId,food())));
+        assertEquals(1,tx.execute(s->nutrition.search(jwt,"SYNTHETIC",30,0)).size());
+        assertTrue(tx.execute(s->nutrition.search(jwt,"%",30,0)).isEmpty());
+        var initial=entry(foodId,date,"150",null);
+        var e=tx.execute(s->nutrition.saveEntry(jwt,id,initial));
+        assertEquals(d("300.00"),e.nutrients().kcal());
+        assertEquals(d("15.00"),e.nutrients().protein());
+        assertEquals(d("45.00"),e.nutrients().carbs());
+        assertEquals(d("6.00"),e.nutrients().fat());
+        assertEquals(e,tx.execute(s->nutrition.saveEntry(jwt,id,initial)));
+        var otherId=UUID.randomUUID();
+        tx.execute(s->nutrition.saveEntry(jwt,otherId,entry(foodId,date,"50",null)));
+        var day=tx.execute(s->nutrition.day(jwt,date));
+        assertEquals(2,day.entries().size()); assertEquals(d("400.00"),day.totals().kcal());
+        var edited=tx.execute(s->nutrition.saveEntry(jwt,id,entry(foodId,date,"100",0L)));
+        assertEquals(1L,edited.version());
+        assertEquals(d("300.00"),tx.execute(s->nutrition.day(jwt,date)).totals().kcal());
+        status(409,()->tx.execute(s->nutrition.saveEntry(jwt,id,entry(foodId,date,"75",0L))));
+        status(409,()->tx.executeWithoutResult(s->nutrition.deleteEntry(jwt,id,0)));
+        tx.executeWithoutResult(s->nutrition.deleteEntry(jwt,id,1));
+        tx.executeWithoutResult(s->nutrition.deleteEntry(jwt,id,1));
+        assertEquals(d("100.00"),tx.execute(s->nutrition.day(jwt,date)).totals().kcal());
+        status(409,()->tx.execute(s->nutrition.saveEntry(jwt,id,initial)));
+    }
+    @Test void rejectsCrossUserAccessAndUnverifiedOrLockedAccounts() {
+        var a=account(true); var b=account(true); var minor=account(false);
+        var foodId=UUID.randomUUID(); var id=UUID.randomUUID(); var date=today();
+        tx.execute(s->nutrition.createFood(a,foodId,food()));
+        tx.execute(s->nutrition.saveEntry(a,id,entry(foodId,date,"100",null)));
+        assertTrue(tx.execute(s->nutrition.search(b,"",30,0)).isEmpty());
+        assertTrue(tx.execute(s->nutrition.day(b,date)).entries().isEmpty());
+        status(404,()->tx.execute(s->nutrition.saveEntry(b,UUID.randomUUID(),entry(foodId,date,"100",null))));
+        status(404,()->tx.executeWithoutResult(s->nutrition.deleteEntry(b,id,0)));
+        status(403,()->tx.execute(s->nutrition.day(minor,date)));
+        jdbc.update("update identity.user_account set status='LOCKED' where id=?",identity.get(a).id());
+        status(403,()->tx.execute(s->nutrition.search(a,"",30,0)));
+    }
+    @Test void rejectsInvalidDatesPortionsAndLabels() {
+        var jwt=account(true); var foodId=UUID.randomUUID(); var id=UUID.randomUUID(); var date=today();
+        tx.execute(s->nutrition.createFood(jwt,foodId,food()));
+        status(400,()->tx.execute(s->nutrition.saveEntry(jwt,id,entry(foodId,date,"0",null))));
+        status(400,()->tx.execute(s->nutrition.saveEntry(jwt,id,entry(foodId,date.plusDays(1),"100",null))));
+        status(400,()->tx.execute(s->nutrition.day(jwt,date.minusYears(1))));
+        var invalid=new NutritionService.FoodInput("Invalid",d("100"),d("60"),d("50"),d("0"));
+        status(400,()->tx.execute(s->nutrition.createFood(jwt,UUID.randomUUID(),invalid)));
+        status(409,()->tx.execute(s->nutrition.createFood(jwt,foodId,
+            new NutritionService.FoodInput("Changed",d("200"),d("10"),d("30"),d("4")))));
+    }
+}

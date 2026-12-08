@@ -1,0 +1,375 @@
+openapi: 3.0.3
+info:
+  title: Formivaro personal nutrition diary
+  version: 0.3.0
+  description: Phase 2A backend contract. Verified adult accounts only. Manual user-provided
+    nutrition labels; no provider integration.
+servers:
+- url: http://127.0.0.1:8082
+  description: Local development
+security:
+- bearerAuth: []
+paths:
+  /api/v1/me/nutrition/foods/{id}:
+    put:
+      operationId: createFood
+      summary: Save immutable personal food label; same-ID same-content retry is safe
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Food'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Adult eligibility or active account required
+        '404':
+          description: Resource or account not found
+        '409':
+          description: Version or identifier conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodInput'
+  /api/v1/me/nutrition/foods:
+    get:
+      operationId: searchFoods
+      summary: Search personal food labels
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 120
+          default: ''
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 0
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Food'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Adult eligibility or active account required
+        '404':
+          description: Resource or account not found
+        '409':
+          description: Version or identifier conflict
+  /api/v1/me/nutrition/entries/{id}:
+    put:
+      operationId: saveEntry
+      summary: Create or version-check edit diary item
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Adult eligibility or active account required
+        '404':
+          description: Resource or account not found
+        '409':
+          description: Version or identifier conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EntryInput'
+    delete:
+      operationId: deleteEntry
+      summary: Remove diary item; replay cannot recreate it
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: expectedVersion
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      responses:
+        '204':
+          description: Success
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Adult eligibility or active account required
+        '404':
+          description: Resource or account not found
+        '409':
+          description: Version or identifier conflict
+  /api/v1/me/nutrition/days/{date}:
+    get:
+      operationId: getDay
+      summary: List entries and totals for selected account-local diary date
+      parameters:
+      - name: date
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Day'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Adult eligibility or active account required
+        '404':
+          description: Resource or account not found
+        '409':
+          description: Version or identifier conflict
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    FoodInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        kcalPer100g:
+          type: number
+          minimum: 0
+          maximum: 1000
+          multipleOf: 0.001
+        proteinPer100g:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.001
+        carbsPer100g:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.001
+        fatPer100g:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.001
+      required:
+      - name
+      - kcalPer100g
+      - proteinPer100g
+      - carbsPer100g
+      - fatPer100g
+    Food:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        kcalPer100g:
+          type: number
+          minimum: 0
+          maximum: 1000
+          multipleOf: 0.001
+        proteinPer100g:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.001
+        carbsPer100g:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.001
+        fatPer100g:
+          type: number
+          minimum: 0
+          maximum: 100
+          multipleOf: 0.001
+        source:
+          type: string
+          enum:
+          - USER_PROVIDED
+      required:
+      - id
+      - name
+      - kcalPer100g
+      - proteinPer100g
+      - carbsPer100g
+      - fatPer100g
+      - source
+    EntryInput:
+      type: object
+      properties:
+        foodId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        meal:
+          type: string
+          enum:
+          - BREAKFAST
+          - LUNCH
+          - DINNER
+          - SNACK
+        grams:
+          type: number
+          minimum: 0.001
+          maximum: 5000
+          multipleOf: 0.001
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+      required:
+      - foodId
+      - date
+      - meal
+      - grams
+    Nutrients:
+      type: object
+      properties:
+        kcal:
+          type: number
+          minimum: 0
+        protein:
+          type: number
+          minimum: 0
+        carbs:
+          type: number
+          minimum: 0
+        fat:
+          type: number
+          minimum: 0
+      required:
+      - kcal
+      - protein
+      - carbs
+      - fat
+    Entry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        foodName:
+          type: string
+        foodId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        meal:
+          type: string
+          enum:
+          - BREAKFAST
+          - LUNCH
+          - DINNER
+          - SNACK
+        grams:
+          type: number
+          minimum: 0.001
+          maximum: 5000
+          multipleOf: 0.001
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+        nutrients:
+          $ref: '#/components/schemas/Nutrients'
+      required:
+      - id
+      - foodName
+      - foodId
+      - date
+      - meal
+      - grams
+      - version
+      - nutrients
+    Day:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
+        totals:
+          $ref: '#/components/schemas/Nutrients'
+      required:
+      - date
+      - entries
+      - totals
