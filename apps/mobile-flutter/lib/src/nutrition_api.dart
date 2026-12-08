@@ -135,10 +135,14 @@ class NutritionDay {
       entries = (j['entries'] as List)
           .map((e) => DiaryEntry.fromJson(e as Map<String, dynamic>))
           .toList(growable: false),
-      totals = Nutrients.fromJson(j['totals'] as Map<String, dynamic>);
+      totals = Nutrients.fromJson(j['totals'] as Map<String, dynamic>),
+      goalKcal = j['goalKcal'] as int?,
+      goalVersion = j['goalVersion'] as int? ?? -1;
   final String date;
   final List<DiaryEntry> entries;
   final Nutrients totals;
+  final int? goalKcal;
+  final int goalVersion;
 }
 
 class NutritionFailure implements Exception {
@@ -166,7 +170,7 @@ class NutritionApi {
     String method,
     String path, {
     Map<String, String>? query,
-    Map<String, Object?>? data,
+    Object? data,
   }) async {
     checkEndpoints();
     final access = await token();
@@ -217,6 +221,39 @@ class NutritionApi {
       _ => 'Nutrition service returned HTTP $code. Try again.',
     };
     throw NutritionFailure(message, status: code);
+  }
+
+  Future<Set<String>> favorites() async =>
+      (await _request('GET', '/favorites') as List).cast<String>().toSet();
+  Future<List<PersonalFood>> favoriteFoods(String q, {int offset = 0}) async =>
+      (await _request(
+                'GET',
+                '/favorite-foods',
+                query: {'q': q, 'offset': '$offset'},
+              )
+              as List)
+          .map((e) => PersonalFood.fromJson(e as Map<String, dynamic>))
+          .toList();
+  Future<void> setFavorite(String id, bool value) async {
+    await _request(value ? 'PUT' : 'DELETE', '/favorites/$id');
+  }
+
+  Future<Map<String, dynamic>> goal() async =>
+      await _request('GET', '/goal') as Map<String, dynamic>;
+  Future<void> setGoal(int? kcal, int version) async {
+    if (kcal == null) {
+      await _request('DELETE', '/goal', query: {'expectedVersion': '$version'});
+    } else {
+      await _request(
+        'PUT',
+        '/goal',
+        data: {'kcal': kcal, 'expectedVersion': version},
+      );
+    }
+  }
+
+  Future<void> batch(List<Map<String, Object?>> entries) async {
+    await _request('POST', '/batch', data: entries);
   }
 
   Future<NutritionDay> day(String date) async => NutritionDay.fromJson(

@@ -55,7 +55,7 @@ public class NutritionService {
     }
     public record Entry(UUID id, UUID foodId, String foodName, LocalDate date, Meal meal,
                         BigDecimal grams, long version, Nutrients nutrients) {}
-    public record Day(LocalDate date, List<Entry> entries, Nutrients totals) {}
+    public record Day(LocalDate date, List<Entry> entries, Nutrients totals, Integer goalKcal, long goalVersion) {}
 
     @Transactional
     public Food createFood(Jwt jwt, UUID id, FoodInput input) {
@@ -145,7 +145,9 @@ public class NutritionService {
         List<Entry> entries = jdbc.query(ENTRY_SELECT + " where e.user_id=? and e.diary_date=? order by e.created_at,e.id",
             NutritionService::mapEntry,owner.id(),date);
         Nutrients totals = entries.stream().map(Entry::nutrients).reduce(Nutrients.zero(),Nutrients::plus);
-        return new Day(date,entries,totals);
+        var goals = jdbc.query("select kcal,version from nutrition.personal_goal where user_id=?", (r,n)->new NutritionConvenienceController.Goal(r.getObject(1,Integer.class),r.getLong(2)),owner.id());
+        var goal=goals.isEmpty()?new NutritionConvenienceController.Goal(null,-1):goals.getFirst();
+        return new Day(date,entries,totals,goal.kcal(),goal.version());
     }
 
     private List<Food> findFood(UUID owner, UUID id) {

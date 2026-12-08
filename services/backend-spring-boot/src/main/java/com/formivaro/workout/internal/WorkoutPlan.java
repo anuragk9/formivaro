@@ -21,7 +21,11 @@ final class WorkoutPlan {
         new Exercise("dumbbell-press","Dumbbell floor press","Chest and arms","Dumbbells","Lie on your back with knees bent. Press light dumbbells upward and lower until upper arms gently touch the floor. Keep wrists neutral."),
         new Exercise("dumbbell-curl","Dumbbell curl","Arms","Dumbbells","Stand or sit upright. Bend elbows to lift light dumbbells without swinging; lower slowly."),
         new Exercise("heel-slide","Heel slide","Mobility","None","Lie on your back if comfortable. Slide one heel toward you and then away without forcing range. Alternate sides."),
-        new Exercise("shoulder-roll","Shoulder roll","Mobility","None","Sit or stand comfortably. Roll shoulders slowly in a small comfortable range."));
+        new Exercise("shoulder-roll","Shoulder roll","Mobility","None","Sit or stand comfortably. Roll shoulders slowly in a small comfortable range."),
+        new Exercise("seated-knee-extension","Seated knee extension","Legs","Chair","Sit in a stable chair. Straighten one knee to a comfortable range, then lower slowly. Alternate sides."),
+        new Exercise("wall-slide","Wall slide","Shoulders","Wall","Stand near a wall. Slide hands upward within a comfortable range without forcing the shoulders, then lower."),
+        new Exercise("standing-march","Supported standing march","Hips","Chair","Hold a stable support. Lift one knee a little, lower slowly, and alternate sides."),
+        new Exercise("seated-ankle-pump","Seated ankle pump","Calves","Chair","Sit comfortably with feet supported. Gently lift toes and then heels without forcing range."));
     static Exercise find(String id) { return CATALOGUE.stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow(); }
     static Plan generate(Preferences p) {
         // Choose maximum non-adjacent subset of preferred days, including Sun/Mon.

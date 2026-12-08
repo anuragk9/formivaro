@@ -135,4 +135,41 @@ class NutritionPostgresTest {
         status(403,()->tx.execute(s->store.saveIndian(unverified,ref,food())));
         assertEquals(d("300.00"),tx.execute(s->nutrition.saveEntry(a,UUID.randomUUID(),entry(first.id(),today(),"150",null))).nutrients().kcal());
     }
+    @Test void favoritesAndGoalsAreOwnerScopedAndVersioned() {
+        var a=account(true);var b=account(true);var unverified=account(false);var id=UUID.randomUUID();
+        var c=new NutritionConvenienceController(jdbc,new FitnessAccountAccess(identity,jdbc),nutrition);
+        tx.execute(s->nutrition.createFood(a,id,food()));
+        tx.executeWithoutResult(s->c.favorite(a,id));tx.executeWithoutResult(s->c.favorite(a,id));
+        assertEquals(java.util.List.of(id),tx.execute(s->c.favorites(a)));
+        assertEquals(id,tx.execute(s->c.favoriteFoods(a,"Synthetic",0)).getFirst().id());
+        assertTrue(tx.execute(s->c.favorites(b)).isEmpty());
+        status(404,()->tx.executeWithoutResult(s->c.favorite(b,id)));
+        status(403,()->tx.execute(s->c.favorites(unverified)));
+        var first=tx.execute(s->c.setGoal(a,new NutritionConvenienceController.GoalInput(2000,-1L)));
+        assertEquals(0L,first.version());
+        assertEquals(2000,tx.execute(s->nutrition.day(a,today())).goalKcal().intValue());
+        assertNull(tx.execute(s->nutrition.day(b,today())).goalKcal());
+        status(409,()->tx.execute(s->c.setGoal(a,new NutritionConvenienceController.GoalInput(1800,-1L))));
+        tx.executeWithoutResult(s->c.clearGoal(a,0));
+        assertNull(tx.execute(s->c.goal(a)).kcal());
+        assertEquals(1L,tx.execute(s->c.goal(a)).version());
+        assertEquals(2L,tx.execute(s->c.setGoal(a,new NutritionConvenienceController.GoalInput(2100,1L))).version());
+        tx.executeWithoutResult(s->c.unfavorite(a,id));assertTrue(tx.execute(s->c.favorites(a)).isEmpty());
+    }
+    @Test void batchIsAtomicAndRetryDoesNotDuplicate() {
+        var a=account(true);var b=account(true);var id=UUID.randomUUID();var other=UUID.randomUUID();
+        var c=new NutritionConvenienceController(jdbc,new FitnessAccountAccess(identity,jdbc),nutrition);
+        tx.execute(s->nutrition.createFood(a,id,food()));tx.execute(s->nutrition.createFood(b,other,food()));
+        var item=new NutritionConvenienceController.BatchItem(UUID.randomUUID(),entry(id,today(),"100",null));
+        var invalid=new NutritionConvenienceController.BatchItem(UUID.randomUUID(),entry(other,today(),"100",null));
+        status(404,()->tx.execute(s->c.batch(a,java.util.List.of(item,invalid))));
+        assertTrue(tx.execute(s->nutrition.day(a,today())).entries().isEmpty());
+        var second=new NutritionConvenienceController.BatchItem(UUID.randomUUID(),entry(id,today(),"150",null));
+        var batch=java.util.List.of(item,second);
+        assertEquals(2,tx.execute(s->c.batch(a,batch)).size());
+        assertEquals(2,tx.execute(s->c.batch(a,batch)).size());
+        assertEquals(2,tx.execute(s->nutrition.day(a,today())).entries().size());
+        assertEquals(d("500.00"),tx.execute(s->nutrition.day(a,today())).totals().kcal());
+        status(400,()->tx.execute(s->c.batch(a,java.util.List.of(item,item))));
+    }
 }

@@ -4,6 +4,7 @@ import 'account_session.dart';
 import 'design.dart';
 import 'nutrition_api.dart';
 import 'workout_api.dart';
+import 'exercise_demo.dart';
 
 /// Embedded destinations. Requests are serialized with the parent navigation guard.
 class WorkoutScreen extends StatefulWidget {
@@ -31,6 +32,12 @@ class WorkoutScreenState extends State<WorkoutScreen> {
   Timer? _timer;
   String? _pendingId;
   Map<String, Object>? _pending;
+  List<Map<String, dynamic>>? _guide;
+  int _guideIndex = 0, _guideSets = 0, _pendingRest = 0;
+  bool _pendingGuided = false;
+  String? _guideDate;
+  bool get _guideActive => _guide != null;
+
   bool get canLeaveTab => !_busy;
   @override
   void initState() {
@@ -100,14 +107,35 @@ class WorkoutScreenState extends State<WorkoutScreen> {
     });
   }
 
-  Future<void> _log(Map<String, dynamic> exercise, int target, int rest) async {
+  Future<void> _log(
+    Map<String, dynamic> exercise,
+    int target,
+    int rest, {
+    bool guided = false,
+  }) async {
     if (_busy || _pending != null) return;
+    if (guided && _guideDate != diaryDate(accountToday(widget.zone))) {
+      setState(
+        () =>
+            _error = 'The date changed. End this guide and start today’s plan.',
+      );
+      return;
+    }
     final input = await showDialog<Map<String, Object>>(
       context: context,
       builder: (_) => _SetDialog(exercise: exercise, target: target),
     );
     if (!mounted || input == null) return;
+    if (guided && _guideDate != diaryDate(accountToday(widget.zone))) {
+      setState(
+        () =>
+            _error = 'The date changed. End this guide and start today’s plan.',
+      );
+      return;
+    }
     setState(() {
+      _pendingGuided = guided;
+      _pendingRest = rest;
       _pendingId = newNutritionId();
       _pending = {
         ...input,
@@ -115,22 +143,33 @@ class WorkoutScreenState extends State<WorkoutScreen> {
         'date': diaryDate(accountToday(widget.zone)),
       };
     });
-    await _savePending(rest);
+    await _savePending();
   }
 
-  Future<void> _savePending([int rest = 0]) async {
+  Future<void> _savePending() async {
     if (_pending == null) return;
     await _run(() async {
       await widget.api.save(_pendingId!, _pending!);
       if (!mounted) return;
+      final rest = _pendingRest;
       setState(() {
         _pending = null;
         _pendingId = null;
+        if (_pendingGuided && _guide != null && _guideIndex < _guide!.length) {
+          _guideSets++;
+          if (_guideSets >= (_guide![_guideIndex]['sets'] as int)) {
+            _guideIndex++;
+            _guideSets = 0;
+          }
+        }
+        _pendingGuided = false;
+        _pendingRest = 0;
       });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Set saved.')));
-      if (rest > 0) _startRest(rest);
+      if (rest > 0 && (!_guideActive || _guideIndex < _guide!.length))
+        _startRest(rest);
     });
   }
 
@@ -178,6 +217,12 @@ class WorkoutScreenState extends State<WorkoutScreen> {
         if (sets != null) Text('$sets set(s) × $reps reps · $rest sec rest'),
         Text(e['instructions'] as String),
         const SizedBox(height: 10),
+        if (animatedExercises.contains(e['id']))
+          TextButton.icon(
+            onPressed: () => _demo(e),
+            icon: const Icon(Icons.play_circle_outline),
+            label: const Text('Movement demonstration'),
+          ),
         OutlinedButton.icon(
           onPressed: _busy || _pending != null
               ? null
@@ -188,6 +233,130 @@ class WorkoutScreenState extends State<WorkoutScreen> {
       ],
     ),
   );
+  void _demo(Map<String, dynamic> e) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => ExerciseDemo(
+        id: e['id'] as String,
+        name: e['name'] as String,
+        instructions: e['instructions'] as String,
+      ),
+    );
+  }
+
+  void _startGuide(List<Map<String, dynamic>> rx) {
+    if (_busy || _pending != null || rx.isEmpty) return;
+    _timer?.cancel();
+    setState(() {
+      _guide = List.of(rx);
+      _guideIndex = 0;
+      _guideSets = 0;
+      _rest = 0;
+      _guideDate = diaryDate(accountToday(widget.zone));
+    });
+  }
+
+  Future<void> _endGuide() async {
+    if (_busy || _pending != null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('End guided workout?'),
+        content: const Text(
+          'Confirmed sets are already saved in Progress. Unfinished sets will not be logged.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Continue'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('End guide'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) {
+      _timer?.cancel();
+      setState(() {
+        _guide = null;
+        _rest = 0;
+      });
+    }
+  }
+
+  Widget _guidePanel() {
+    final guide = _guide!;
+    final done = _guideIndex >= guide.length;
+    final rx = done ? <String, dynamic>{} : guide[_guideIndex];
+    final e = done
+        ? <String, dynamic>{}
+        : rx['exercise'] as Map<String, dynamic>;
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Guided workout'),
+          Text(_guideDate ?? ''),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(value: _guideIndex / guide.length),
+          const SizedBox(height: 8),
+          if (done)
+            const Text('Guide finished. Confirmed sets are saved in Progress.')
+          else ...[
+            Text(
+              'Exercise ${_guideIndex + 1} of ${guide.length} · Set ${_guideSets + 1} of ${rx['sets']}',
+            ),
+            Text(
+              e['name'] as String,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            Text('${rx['reps']} suggested reps · adjust to comfortable effort'),
+            Text(e['instructions'] as String),
+            if (animatedExercises.contains(e['id']))
+              TextButton.icon(
+                onPressed: () => _demo(e),
+                icon: const Icon(Icons.play_circle_outline),
+                label: const Text('Movement demonstration'),
+              ),
+            FilledButton(
+              onPressed: _busy || _pending != null || _rest > 0
+                  ? null
+                  : () => _log(
+                      e,
+                      rx['reps'] as int,
+                      rx['restSeconds'] as int,
+                      guided: true,
+                    ),
+              child: const Text('Log completed set'),
+            ),
+            TextButton(
+              onPressed: _busy || _pending != null
+                  ? null
+                  : () {
+                      _timer?.cancel();
+                      setState(() {
+                        _guideIndex++;
+                        _guideSets = 0;
+                        _rest = 0;
+                      });
+                    },
+              child: const Text('Skip exercise'),
+            ),
+          ],
+          const Notice(
+            'This guide is temporary. Only confirmed sets survive an app restart. Rest longer or end early if needed.',
+          ),
+          OutlinedButton(
+            onPressed: _busy || _pending != null ? null : _endGuide,
+            child: Text(done ? 'Close guide' : 'End guide'),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> _workout() {
     final p = _plan;
     return [
@@ -195,23 +364,24 @@ class WorkoutScreenState extends State<WorkoutScreen> {
         'Your workout space',
         subtitle: 'Your preferences, a flexible starter plan',
       ),
-      Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => setState(() => _libraryMode = false),
-              child: const Text('Weekly plan'),
+      if (!_guideActive)
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => setState(() => _libraryMode = false),
+                child: const Text('Weekly plan'),
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => setState(() => _libraryMode = true),
-              child: const Text('Exercise library'),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => setState(() => _libraryMode = true),
+                child: const Text('Exercise library'),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       if (_pending != null)
         Panel(
           child: Column(
@@ -230,6 +400,8 @@ class WorkoutScreenState extends State<WorkoutScreen> {
                     : () => setState(() {
                         _pending = null;
                         _pendingId = null;
+                        _pendingGuided = false;
+                        _pendingRest = 0;
                       }),
                 child: const Text('Discard retry (check history first)'),
               ),
@@ -251,7 +423,9 @@ class WorkoutScreenState extends State<WorkoutScreen> {
             ],
           ),
         ),
-      if (_libraryMode) ...[
+      if (_guideActive)
+        _guidePanel()
+      else if (_libraryMode) ...[
         TextField(
           onChanged: (v) => setState(() => _query = v.toLowerCase().trim()),
           decoration: const InputDecoration(
@@ -298,6 +472,17 @@ class WorkoutScreenState extends State<WorkoutScreen> {
               ],
             ),
           ),
+          if (_weekday == accountToday(widget.zone).weekday - 1 &&
+              (d['exercises'] as List).isNotEmpty)
+            FilledButton.icon(
+              onPressed: _busy || _pending != null
+                  ? null
+                  : () => _startGuide(
+                      (d['exercises'] as List).cast<Map<String, dynamic>>(),
+                    ),
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Start guided workout'),
+            ),
           for (final rx
               in (d['exercises'] as List).cast<Map<String, dynamic>>())
             _exercise(

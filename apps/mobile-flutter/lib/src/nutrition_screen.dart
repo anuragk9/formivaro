@@ -295,6 +295,106 @@ class NutritionScreenState extends State<NutritionScreen> {
     });
   }
 
+  Future<void> _editGoal() async {
+    final day = _day;
+    if (day == null || !_enabled) return;
+    final input = await showDialog<int>(
+      context: context,
+      builder: (_) => _GoalDialog(current: day.goalKcal),
+    );
+    if (!mounted || input == null) return;
+    await _write(
+      () => _api.setGoal(input == 0 ? null : input, day.goalVersion),
+    );
+  }
+
+  Future<void> _buildMeal(String meal) async {
+    final date = diaryDate(_date);
+    final rows = <Map<String, Object?>>[];
+    final labels = <String>[];
+    while (mounted && rows.length < 20) {
+      final picked = await showDialog<_FoodSelection>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _FoodPicker(api: _api),
+      );
+      if (!mounted) return;
+      if (picked?.failure != null) {
+        await _run(() async {
+          throw picked!.failure!;
+        });
+        return;
+      }
+      if (picked != null && picked.food != null) {
+        final food = picked.food!;
+        final input = await showDialog<_Portion>(
+          context: context,
+          builder: (_) => _PortionDialog(
+            name: food.name,
+            meal: meal,
+            food: food,
+            initialGrams: picked.servingGrams ?? 100,
+          ),
+        );
+        if (!mounted) return;
+        if (input != null) {
+          rows.add({
+            'id': newNutritionId(),
+            'entry': {
+              'foodId': food.id,
+              'date': date,
+              'meal': input.meal,
+              'grams': input.grams,
+              'expectedVersion': null,
+            },
+          });
+          labels.add(
+            '${food.name} · ${_number(input.grams)} g · ${mealNames[input.meal]}',
+          );
+        }
+      }
+      if (rows.isEmpty) return;
+      final action = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (c) => AlertDialog(
+          title: Text('Review ${rows.length} food(s)'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final label in labels) ListTile(title: Text(label)),
+                const Notice(
+                  'All listed portions will be saved together. Cancel to discard this draft.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, 'cancel'),
+              child: const Text('Cancel'),
+            ),
+            if (rows.length < 20)
+              TextButton(
+                onPressed: () => Navigator.pop(c, 'more'),
+                child: const Text('Add another'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, 'save'),
+              child: const Text('Save all'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || action == null || action == 'cancel') return;
+      if (action == 'save') {
+        await _write(() => _api.batch(rows));
+        return;
+      }
+    }
+  }
+
   Future<void> _createFood() async {
     final data = await showDialog<Map<String, Object?>>(
       context: context,
@@ -488,7 +588,19 @@ class NutritionScreenState extends State<NutritionScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Notice(
-                  'Estimated from saved nutrition labels and the portions you enter. No calorie target is set.',
+                  'Estimated from saved nutrition labels and the portions you enter.',
+                ),
+                if (day.goalKcal != null)
+                  Text(
+                    'Your reference: ${day.goalKcal} kcal/day (not a recommended intake)',
+                  ),
+                OutlinedButton(
+                  onPressed: _enabled ? _editGoal : null,
+                  child: Text(
+                    day.goalKcal == null
+                        ? 'Set optional calorie reference'
+                        : 'Edit or clear calorie reference',
+                  ),
                 ),
               ],
             ),
@@ -557,6 +669,11 @@ class NutritionScreenState extends State<NutritionScreen> {
                         icon: const Icon(Icons.add_circle_outline),
                       ),
                     ],
+                  ),
+                  TextButton.icon(
+                    onPressed: _enabled ? () => _buildMeal(meal.key) : null,
+                    icon: const Icon(Icons.playlist_add),
+                    label: const Text('Build meal (multiple foods)'),
                   ),
                   Text(
                     '${_number(day.entries.where((e) => e.meal == meal.key).fold<double>(0, (a, e) => a + e.nutrients.kcal))} kcal',
@@ -656,6 +773,7 @@ class _FoodPicker extends StatefulWidget {
 class _FoodPickerState extends State<_FoodPicker> {
   final query = TextEditingController();
   List<PersonalFood> foods = [];
+  Set<String> favoriteIds = {};
   List<PublicFoodHit> publicFoods = [];
   List<IndianFoodHit> indianFoods = [];
   bool busy = false, more = false, searched = false;
@@ -751,12 +869,13 @@ class _FoodPickerState extends State<_FoodPicker> {
             page = requestedPage;
           });
       } else {
-        final result = await widget.api.search(
-          activeQuery,
-          offset: foods.length,
-        );
+        final ids = await widget.api.favorites();
+        final result = mode == 3
+            ? await widget.api.favoriteFoods(activeQuery, offset: foods.length)
+            : await widget.api.search(activeQuery, offset: foods.length);
         if (mounted)
           setState(() {
+            favoriteIds = ids;
             foods = [...foods, ...result];
             more = result.length == 30;
           });
@@ -770,6 +889,30 @@ class _FoodPickerState extends State<_FoodPicker> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> toggleFavorite(PersonalFood food) async {
+    if (busy) return;
+    final wanted = !favoriteIds.contains(food.id);
+    setState(() => busy = true);
+    try {
+      await widget.api.setFavorite(food.id, wanted);
+    } on NutritionFailure catch (e) {
+      handleFailure(e);
+      return;
+    } on AccountFailure catch (e) {
+      handleFailure(e);
+      return;
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => error = 'Could not change favourite. Refresh and check.',
+        );
+      return;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+    if (mounted) await search();
   }
 
   Future<void> importIndian(IndianFoodHit hit) async {
@@ -840,6 +983,11 @@ class _FoodPickerState extends State<_FoodPicker> {
                   label: const Text('Saved foods'),
                   selected: mode == 0,
                   onSelected: busy ? null : (_) => changeMode(0),
+                ),
+                ChoiceChip(
+                  label: const Text('Favourites'),
+                  selected: mode == 3,
+                  onSelected: busy ? null : (_) => changeMode(3),
                 ),
                 ChoiceChip(
                   label: const Text('Indian foods'),
@@ -926,6 +1074,17 @@ class _FoodPickerState extends State<_FoodPicker> {
                               : food.source == "KATORI_INDIAN"
                               ? "Katori · estimate"
                               : "Custom"}',
+                        ),
+                        trailing: IconButton(
+                          tooltip: favoriteIds.contains(food.id)
+                              ? 'Remove favourite'
+                              : 'Add favourite',
+                          icon: Icon(
+                            favoriteIds.contains(food.id)
+                                ? Icons.star
+                                : Icons.star_border,
+                          ),
+                          onPressed: busy ? null : () => toggleFavorite(food),
                         ),
                         onTap: busy
                             ? null
@@ -1165,4 +1324,68 @@ class _PortionDialogState extends State<_PortionDialog> {
       ],
     );
   }
+}
+
+class _GoalDialog extends StatefulWidget {
+  const _GoalDialog({this.current});
+  final int? current;
+  @override
+  State<_GoalDialog> createState() => _GoalDialogState();
+}
+
+class _GoalDialogState extends State<_GoalDialog> {
+  late final _value = TextEditingController(
+    text: widget.current?.toString() ?? '',
+  );
+  String? _error;
+  @override
+  void dispose() {
+    _value.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Optional calorie reference'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Notice(
+            'Use a reference you have already chosen with appropriate guidance. Formivaro does not calculate or recommend a calorie target. Leave unset if calorie tracking is not helpful.',
+          ),
+          TextField(
+            controller: _value,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'kcal per day',
+              errorText: _error,
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      if (widget.current != null)
+        TextButton(
+          onPressed: () => Navigator.pop(context, 0),
+          child: const Text('Clear'),
+        ),
+      FilledButton(
+        onPressed: () {
+          final n = int.tryParse(_value.text.trim());
+          if (n == null || n < 1 || n > 10000) {
+            setState(() => _error = 'Enter a whole number from 1 to 10,000.');
+            return;
+          }
+          Navigator.pop(context, n);
+        },
+        child: const Text('Save'),
+      ),
+    ],
+  );
 }

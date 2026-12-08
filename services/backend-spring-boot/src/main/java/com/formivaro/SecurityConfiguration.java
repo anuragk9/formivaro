@@ -36,6 +36,10 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/me/workout/sets/*").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/me/wellness/history").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/me/wellness/days/*").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/me/nutrition/favorites", "/api/v1/me/nutrition/favorite-foods", "/api/v1/me/nutrition/goal").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/v1/me/nutrition/favorites/*", "/api/v1/me/nutrition/goal").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/me/nutrition/favorites/*", "/api/v1/me/nutrition/goal").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/v1/me/nutrition/batch").authenticated()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
             .build();
