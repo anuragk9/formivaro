@@ -5,7 +5,7 @@ import 'package:formivaro/src/preview_state.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 Future<void> enterPreview(WidgetTester tester) async {
-  await tester.pumpWidget(const FormivaroApp());
+  await tester.pumpWidget(const FormivaroApp(previewOnly: true));
   await tester.pumpAndSettle();
   final start = find.text('Explore the preview');
   await tester.scrollUntilVisible(start, 200);
@@ -49,7 +49,7 @@ void main() {
   });
 
   testWidgets('welcome screen is explicit about preview', (tester) async {
-    await tester.pumpWidget(const FormivaroApp());
+    await tester.pumpWidget(const FormivaroApp(previewOnly: true));
     await tester.pumpAndSettle();
     expect(find.text('Formivaro'), findsOneWidget);
     expect(find.text('A stronger you,\none day at a time.'), findsOneWidget);

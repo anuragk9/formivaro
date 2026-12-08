@@ -1,0 +1,403 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:http/http.dart' as http;
+import 'account_session.dart';
+import 'design.dart';
+import 'nutrition_api.dart';
+
+bool canEnterFitnessHome({
+  required bool loaded,
+  required bool verified,
+  required bool saved,
+  required bool attested,
+  required String? timeZone,
+}) =>
+    loaded &&
+    verified &&
+    saved &&
+    attested &&
+    timeZone != null &&
+    timeZone.isNotEmpty;
+
+/// Only actual server records are shown. Unimplemented modules remain labelled.
+class AuthenticatedHome extends StatefulWidget {
+  const AuthenticatedHome({
+    super.key,
+    required this.session,
+    required this.timeZone,
+    required this.goal,
+    required this.equipment,
+    required this.days,
+    required this.duration,
+    required this.openNutrition,
+    required this.editPreferences,
+    required this.signOut,
+    required this.accessLost,
+    this.onThemeChanged,
+    this.apiOverride,
+  });
+  final AccountSession session;
+  final String timeZone, goal, equipment;
+  final Set<int> days;
+  final int duration;
+  final Future<void> Function() openNutrition, signOut;
+  final VoidCallback editPreferences;
+  final Future<void> Function(String) accessLost;
+  final ValueChanged<ThemeMode>? onThemeChanged;
+  final NutritionApi? apiOverride;
+  @override
+  State<AuthenticatedHome> createState() => _AuthenticatedHomeState();
+}
+
+class _AuthenticatedHomeState extends State<AuthenticatedHome> {
+  final _client = http.Client();
+  late final _api =
+      widget.apiOverride ??
+      NutritionApi(client: _client, token: widget.session.accessToken);
+  NutritionDay? _day;
+  bool _busy = false, _opening = false;
+  String _error = '';
+  int _tab = 0;
+  bool get _locked => _busy || _opening;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (!mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = '';
+      _day = null;
+    });
+    try {
+      final date = diaryDate(accountToday(widget.timeZone));
+      final result = await _api.day(date);
+      if (mounted) setState(() => _day = result);
+    } on AccountFailure catch (e) {
+      if (mounted) await widget.accessLost(e.message);
+    } on NutritionFailure catch (e) {
+      if (mounted && e.blocked) {
+        await widget.accessLost(e.message);
+      } else if (mounted)
+        setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _error = 'Could not load today’s nutrition. Try refreshing.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openDiary() async {
+    if (_locked) return;
+    setState(() => _opening = true);
+    try {
+      await widget.openNutrition();
+      if (mounted) await _load();
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    if (_locked) return;
+    setState(() {
+      _opening = true;
+      _day = null;
+    });
+    try {
+      await widget.signOut();
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  String _fmt(double n) =>
+      n.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  Widget _metric(
+    BuildContext context,
+    String title,
+    String value,
+    IconData icon,
+  ) => Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(height: 8),
+        Text(
+          value,
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        Text(title, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    ),
+  );
+
+  List<Widget> _today(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final day = _day;
+    return [
+      SectionTitle('Your day, your pace.', subtitle: widget.goal),
+      Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.restaurant_outlined, color: scheme.primary),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Today’s nutrition',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh nutrition',
+                  onPressed: _locked ? null : _load,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            if (_busy) const LinearProgressIndicator(),
+            if (_error.isNotEmpty) Notice(_error),
+            if (day != null) ...[
+              Text(day.date, style: Theme.of(context).textTheme.bodySmall),
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: day.totals.kcal),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 280),
+                builder: (context, n, _) => Text(
+                  '${_fmt(n)} kcal',
+                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('${day.entries.length} food entries logged'),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  _metric(
+                    context,
+                    'Protein',
+                    '${_fmt(day.totals.protein)} g',
+                    Icons.egg_outlined,
+                  ),
+                  _metric(
+                    context,
+                    'Carbs',
+                    '${_fmt(day.totals.carbs)} g',
+                    Icons.grain,
+                  ),
+                  _metric(
+                    context,
+                    'Fat',
+                    '${_fmt(day.totals.fat)} g',
+                    Icons.water_drop_outlined,
+                  ),
+                ],
+              ),
+            ] else if (!_busy && _error.isEmpty)
+              const Text('No nutrition summary loaded.'),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _locked ? null : _openDiary,
+              icon: const Icon(Icons.add),
+              label: const Text('Log food'),
+            ),
+          ],
+        ),
+      ),
+      Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Your weekly rhythm',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
+            _week(context),
+            const SizedBox(height: 12),
+            Text(
+              '${widget.days.length} preferred days · ${widget.duration} min per session',
+            ),
+            const Notice(
+              'These are your saved preferences, not a generated exercise plan.',
+            ),
+          ],
+        ),
+      ),
+      const Panel(
+        child: Notice(
+          'Activity, hydration and body progress will appear here when tracking is connected. No sample records are displayed.',
+        ),
+      ),
+    ];
+  }
+
+  Widget _week(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      for (var i = 0; i < 7; i++)
+        Chip(
+          label: Text(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]),
+          avatar: Icon(
+            widget.days.contains(i) ? Icons.check : Icons.remove,
+            size: 16,
+          ),
+          backgroundColor: widget.days.contains(i)
+              ? Theme.of(context).colorScheme.secondaryContainer
+              : null,
+        ),
+    ],
+  );
+  List<Widget> _content(BuildContext context) => switch (_tab) {
+    2 => [
+      const SectionTitle(
+        'Your workout space',
+        subtitle: 'Preferences saved to your account',
+      ),
+      Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.goal),
+            Text(widget.equipment),
+            const SizedBox(height: 12),
+            _week(context),
+            Text('${widget.duration} min per session'),
+          ],
+        ),
+      ),
+      const Panel(
+        child: Notice(
+          'Personalised exercises and animations are not connected yet.',
+        ),
+      ),
+    ],
+    3 => [
+      const SectionTitle(
+        'Your progress',
+        subtitle: 'Build consistency at your own pace',
+      ),
+      const Panel(
+        child: Notice(
+          'Historical charts and activity tracking are coming later. Your existing nutrition diary supports date navigation.',
+        ),
+      ),
+      OutlinedButton(
+        onPressed: _locked ? null : _openDiary,
+        child: const Text('View nutrition history'),
+      ),
+    ],
+    4 => [
+      const SectionTitle(
+        'Make it yours',
+        subtitle: 'Manage your personal account',
+      ),
+      Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.goal),
+            Text(widget.equipment),
+            Text('${widget.days.length} days · ${widget.duration} min'),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _locked ? null : widget.editPreferences,
+              child: const Text('Edit fitness preferences'),
+            ),
+          ],
+        ),
+      ),
+      if (widget.onThemeChanged != null)
+        Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Appearance'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final mode in ThemeMode.values)
+                    OutlinedButton(
+                      onPressed: () => widget.onThemeChanged!(mode),
+                      child: Text(mode.name),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      OutlinedButton(
+        onPressed: _locked ? null : _signOut,
+        child: const Text('Sign out'),
+      ),
+    ],
+    _ => _today(context),
+  };
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Formivaro')),
+      body: SafeArea(
+        child: AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          child: PageBody(key: ValueKey(_tab), children: _content(context)),
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (value) {
+          if (_locked) return;
+          if (value == 1) {
+            _openDiary();
+          } else {
+            setState(() => _tab = value);
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            label: 'Today',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.restaurant_outlined),
+            label: 'Nutrition',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.fitness_center),
+            label: 'Workout',
+          ),
+          NavigationDestination(icon: Icon(Icons.insights), label: 'Progress'),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    ),
+  );
+}

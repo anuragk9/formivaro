@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'src/design.dart';
 import 'src/preview_state.dart';
 import 'src/screens.dart';
+import 'src/account_screen.dart';
 
 void main() => runApp(const FormivaroApp());
 
 class FormivaroApp extends StatefulWidget {
-  const FormivaroApp({super.key});
+  const FormivaroApp({super.key, this.previewOnly = false});
+  final bool previewOnly;
   @override
   State<FormivaroApp> createState() => _FormivaroAppState();
 }
@@ -28,7 +30,10 @@ class _FormivaroAppState extends State<FormivaroApp> {
       theme: formivaroTheme(Brightness.light),
       darkTheme: formivaroTheme(Brightness.dark),
       themeMode: state.themeMode,
-      home: PreviewRoot(state: state),
+      // Phase 2A.3 authenticated root
+      home: widget.previewOnly
+          ? PreviewRoot(state: state)
+          : AccountScreen(onThemeChanged: state.setTheme),
     ),
   );
 }

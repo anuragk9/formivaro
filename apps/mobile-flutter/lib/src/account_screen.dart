@@ -5,10 +5,12 @@ import 'package:http/http.dart' as http;
 import 'design.dart';
 import 'account_session.dart';
 import 'nutrition_screen.dart';
+import 'authenticated_home.dart';
 
 /// Development account screen with opt-in native secure session storage.
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key});
+  const AccountScreen({super.key, this.onThemeChanged});
+  final ValueChanged<ThemeMode>? onThemeChanged;
   @override
   State<AccountScreen> createState() => _AccountScreenState();
 }
@@ -31,7 +33,16 @@ class _AccountScreenState extends State<AccountScreen> {
   final client = http.Client();
   final session = AccountSession();
 
+  // Phase 2A.3 authenticated root
   String? nutritionTimeZone;
+  bool savedPreferences = false, showHome = false;
+  bool get homeAllowed => canEnterFitnessHome(
+    loaded: loaded,
+    verified: verified,
+    saved: savedPreferences,
+    attested: attested,
+    timeZone: nutritionTimeZone,
+  );
   bool remember = false;
   bool busy = false, attested = false, loaded = false, verified = false;
   String message = '',
@@ -49,6 +60,8 @@ class _AccountScreenState extends State<AccountScreen> {
 
   void resetPreferences() {
     nutritionTimeZone = null;
+    savedPreferences = false;
+    showHome = false;
     loaded = false;
     verified = false;
     attested = false;
@@ -145,6 +158,8 @@ class _AccountScreenState extends State<AccountScreen> {
       attested = p['adultAttested'] == true;
     }
     loaded = true;
+    savedPreferences = preferences.statusCode == 200;
+    showHome = homeAllowed;
     message = preferences.statusCode == 200
         ? 'Saved preferences loaded.'
         : 'Welcome! Set your preferences.';
@@ -226,7 +241,16 @@ class _AccountScreenState extends State<AccountScreen> {
           'adultAttested': true,
         },
       );
-      message = 'Preferences saved to your account.';
+      savedPreferences = true;
+      showHome = homeAllowed;
+      message = showHome
+          ? 'Preferences saved to your account.'
+          : 'Preferences saved. Adult verification must be completed before fitness access.';
+      if (mounted && showHome) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You’re all set! Preferences saved.')),
+        );
+      }
     } on _AccountHttpFailure catch (e) {
       message = e.message;
     } on AccountFailure catch (e) {
@@ -234,6 +258,36 @@ class _AccountScreenState extends State<AccountScreen> {
       await clearAfterFailure();
     } catch (_) {
       message = 'Could not save. Check your connection and retry.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> accessLost(String reason) async {
+    if (!mounted) return;
+    setState(() {
+      busy = true;
+      message = reason;
+      resetPreferences();
+    });
+    await clearAfterFailure();
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> cancelEdit() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      await loadAccount();
+    } on AccountFailure catch (e) {
+      message = e.message;
+      await clearAfterFailure();
+    } catch (_) {
+      message = 'Could not reload preferences. Sign in again.';
+      await clearAfterFailure();
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -312,173 +366,195 @@ class _AccountScreenState extends State<AccountScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !busy,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('Account sign-in')),
-      body: SafeArea(
-        child: PageBody(
-          children: [
-            const SectionTitle(
-              'Your fitness space',
-              subtitle: 'Your preferences follow your account.',
-            ),
-            if (!loaded) ...[
-              const Panel(
-                child: Notice(
-                  'Local development sign-in. Use a test account only. Passwords are entered in the Keycloak browser, not Formivaro.',
+  Widget build(BuildContext context) {
+    if (showHome && homeAllowed) {
+      return AuthenticatedHome(
+        session: session,
+        timeZone: nutritionTimeZone!,
+        goal: goal,
+        equipment: equipment,
+        days: Set<int>.unmodifiable(days),
+        duration: duration,
+        openNutrition: openNutrition,
+        editPreferences: () => setState(() => showHome = false),
+        signOut: () => signOut(),
+        accessLost: accessLost,
+        onThemeChanged: widget.onThemeChanged,
+      );
+    }
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(loaded ? 'Fitness preferences' : 'Account sign-in'),
+        ),
+        body: SafeArea(
+          child: PageBody(
+            children: [
+              SectionTitle(
+                loaded ? 'Make it yours' : 'Welcome to Formivaro',
+                subtitle: loaded
+                    ? 'Choose your fitness preferences.'
+                    : 'Your fitness. Your journey. No ads or subscriptions.',
+              ),
+              if (!loaded) ...[
+                const Panel(
+                  child: Notice(
+                    'Local development sign-in. Use a test account only. Passwords are entered in the Keycloak browser, not Formivaro.',
+                  ),
                 ),
-              ),
-              Material(
-                type: MaterialType.transparency,
-                child: CheckboxListTile(
-                  value: remember,
-                  onChanged: busy
-                      ? null
-                      : (v) => setState(() => remember = v ?? false),
-                  title: const Text('Keep me signed in on this device'),
-                  subtitle: const Text('Use only on a private device.'),
+                Material(
+                  type: MaterialType.transparency,
+                  child: CheckboxListTile(
+                    value: remember,
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(() => remember = v ?? false),
+                    title: const Text('Keep me signed in on this device'),
+                    subtitle: const Text('Use only on a private device.'),
+                  ),
                 ),
-              ),
-              FilledButton.icon(
-                onPressed: busy ? null : signIn,
-                icon: const Icon(Icons.lock_outline),
-                label: const Text('Continue with secure sign-in'),
-              ),
-              TextButton(
-                onPressed: busy ? null : () => signOut(browser: false),
-                child: const Text('Clear saved device session'),
-              ),
-            ] else ...[
-              FilledButton.icon(
-                onPressed: busy || !verified || nutritionTimeZone == null
-                    ? null
-                    : openNutrition,
-                icon: const Icon(Icons.restaurant_outlined),
-                label: const Text('Open nutrition diary'),
-              ),
-              if (!verified)
-                const Notice(
-                  'Nutrition diary requires verified adult eligibility. Self-attestation does not unlock it.',
+                FilledButton.icon(
+                  onPressed: busy ? null : signIn,
+                  icon: const Icon(Icons.lock_outline),
+                  label: const Text('Continue with secure sign-in'),
                 ),
+                TextButton(
+                  onPressed: busy ? null : () => signOut(browser: false),
+                  child: const Text('Clear saved device session'),
+                ),
+              ] else ...[
+                FilledButton.icon(
+                  onPressed: busy || !homeAllowed ? null : openNutrition,
+                  icon: const Icon(Icons.restaurant_outlined),
+                  label: const Text('Open nutrition diary'),
+                ),
+                if (!verified)
+                  const Notice(
+                    'Nutrition diary requires verified adult eligibility. Self-attestation does not unlock it.',
+                  ),
+                if (savedPreferences && verified)
+                  TextButton(
+                    onPressed: busy ? null : cancelEdit,
+                    child: const Text('Return to dashboard without changes'),
+                  ),
 
-              Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Account connected',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    Text(
-                      session.remembered
-                          ? 'Session remembered on this device'
-                          : 'Session kept in memory only',
-                    ),
-                    Text(
-                      verified
-                          ? 'Adult verification recorded'
-                          : 'Adult verification not completed',
-                    ),
-                    const SizedBox(height: 8),
-                    const Notice(
-                      'Nutrition is available only for verified adult accounts. Other fitness features remain in preview.',
-                    ),
-                    Material(
-                      type: MaterialType.transparency,
-                      child: CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: attested,
-                        onChanged: busy
-                            ? null
-                            : (v) => setState(() => attested = v ?? false),
-                        title: const Text('I confirm I am 18 or older'),
-                        subtitle: const Text(
-                          'Self-attestation is not age verification.',
+                Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Account connected',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        session.remembered
+                            ? 'Session remembered on this device'
+                            : 'Session kept in memory only',
+                      ),
+                      Text(
+                        verified
+                            ? 'Adult verification recorded'
+                            : 'Adult verification not completed',
+                      ),
+                      const SizedBox(height: 8),
+                      const Notice(
+                        'Fitness access requires verified adult eligibility. Workout generation is not connected yet.',
+                      ),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: attested,
+                          onChanged: busy
+                              ? null
+                              : (v) => setState(() => attested = v ?? false),
+                          title: const Text('I confirm I am 18 or older'),
+                          subtitle: const Text(
+                            'Self-attestation is not age verification.',
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              options('Fitness goal', goals, goal, (v) => goal = v),
-              options('Experience', levels, level, (v) => level = v),
-              options(
-                'Equipment',
-                equipmentOptions,
-                equipment,
-                (v) => equipment = v,
-              ),
-              Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Preferred workout days'),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (var i = 0; i < 7; i++)
-                          FilterChip(
-                            label: Text(
-                              [
-                                'Mon',
-                                'Tue',
-                                'Wed',
-                                'Thu',
-                                'Fri',
-                                'Sat',
-                                'Sun',
-                              ][i],
+                options('Fitness goal', goals, goal, (v) => goal = v),
+                options('Experience', levels, level, (v) => level = v),
+                options(
+                  'Equipment',
+                  equipmentOptions,
+                  equipment,
+                  (v) => equipment = v,
+                ),
+                Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Preferred workout days'),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (var i = 0; i < 7; i++)
+                            FilterChip(
+                              label: Text(
+                                [
+                                  'Mon',
+                                  'Tue',
+                                  'Wed',
+                                  'Thu',
+                                  'Fri',
+                                  'Sat',
+                                  'Sun',
+                                ][i],
+                              ),
+                              selected: days.contains(i),
+                              onSelected: busy
+                                  ? null
+                                  : (v) => setState(() {
+                                      if (v) {
+                                        days.add(i);
+                                      } else {
+                                        days.remove(i);
+                                      }
+                                    }),
                             ),
-                            selected: days.contains(i),
-                            onSelected: busy
-                                ? null
-                                : (v) => setState(() {
-                                    if (v) {
-                                      days.add(i);
-                                    } else {
-                                      days.remove(i);
-                                    }
-                                  }),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text('Session duration: $duration min'),
-                    Slider(
-                      value: duration.toDouble(),
-                      min: 15,
-                      max: 90,
-                      divisions: 5,
-                      onChanged: busy
-                          ? null
-                          : (v) => setState(() => duration = v.round()),
-                    ),
-                  ],
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text('Session duration: $duration min'),
+                      Slider(
+                        value: duration.toDouble(),
+                        min: 15,
+                        max: 90,
+                        divisions: 5,
+                        onChanged: busy
+                            ? null
+                            : (v) => setState(() => duration = v.round()),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              FilledButton(
-                onPressed: busy || !attested || days.isEmpty ? null : save,
-                child: const Text('Save preferences'),
-              ),
-              OutlinedButton(
-                onPressed: busy ? null : () => signOut(),
-                child: const Text('Sign out'),
-              ),
+                FilledButton(
+                  onPressed: busy || !attested || days.isEmpty ? null : save,
+                  child: const Text('Save preferences'),
+                ),
+                OutlinedButton(
+                  onPressed: busy ? null : () => signOut(),
+                  child: const Text('Sign out'),
+                ),
+              ],
+              if (busy) const LinearProgressIndicator(),
+              if (message.isNotEmpty)
+                Semantics(liveRegion: true, child: Notice(message)),
+              const Notice('Your account is private. No ads or subscriptions.'),
             ],
-            if (busy) const LinearProgressIndicator(),
-            if (message.isNotEmpty)
-              Semantics(liveRegion: true, child: Notice(message)),
-            const Notice(
-              'The fitness dashboard remains an independent sample-data preview. No ads or subscriptions.',
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _AccountHttpFailure implements Exception {
