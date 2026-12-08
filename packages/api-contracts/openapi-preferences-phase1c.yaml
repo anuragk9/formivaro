@@ -1,0 +1,69 @@
+openapi: 3.0.3
+info:
+  title: Formivaro fitness preferences development API
+  version: 0.1.0
+  description: Basic user-owned preferences; self-attestation is not verified eligibility.
+servers:
+  - url: http://127.0.0.1:8082
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/me/preferences:
+    get:
+      operationId: getFitnessPreferences
+      responses:
+        '200':
+          description: Saved preferences of authenticated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preferences' }
+        '204': { description: No saved preferences }
+        '401': { description: Invalid or missing token }
+        '403': { description: Account unavailable }
+        '404': { description: Account not provisioned }
+    put:
+      operationId: saveFitnessPreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Preferences' }
+      responses:
+        '200':
+          description: Saved preferences; last successful write wins
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preferences' }
+        '400': { description: Invalid preferences or missing self-attestation }
+        '401': { description: Invalid or missing token }
+        '403': { description: Account unavailable }
+        '404': { description: Account not provisioned }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Preferences:
+      type: object
+      required: [goal, experience, equipment, days, durationMinutes, adultAttested]
+      properties:
+        goal:
+          type: string
+          enum: [General fitness, Build strength, Improve endurance, Mobility, Build muscle]
+        experience:
+          type: string
+          enum: [Beginner, Intermediate, Advanced]
+        equipment:
+          type: string
+          enum: [Home / no equipment, Home / equipment, Gym]
+        days:
+          description: Monday=0; Sunday=6
+          type: array
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+          items: { type: integer, minimum: 0, maximum: 6 }
+        durationMinutes: { type: integer, minimum: 15, maximum: 90, multipleOf: 15 }
+        adultAttested:
+          type: boolean
+          enum: [true]
+          description: Self-attestation only; does not modify verified eligibility.

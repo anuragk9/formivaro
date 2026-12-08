@@ -1,0 +1,450 @@
+import 'dart:convert';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_appauth/flutter_appauth.dart';
+import 'package:http/http.dart' as http;
+import 'design.dart';
+import 'account_session.dart';
+
+/// Development account screen with opt-in native secure session storage.
+class AccountScreen extends StatefulWidget {
+  const AccountScreen({super.key});
+  @override
+  State<AccountScreen> createState() => _AccountScreenState();
+}
+
+class _AccountScreenState extends State<AccountScreen> {
+  static const goals = [
+    'General fitness',
+    'Build strength',
+    'Improve endurance',
+    'Mobility',
+    'Build muscle',
+  ];
+  static const levels = ['Beginner', 'Intermediate', 'Advanced'];
+  static const equipmentOptions = [
+    'Home / no equipment',
+    'Home / equipment',
+    'Gym',
+  ];
+  final auth = const FlutterAppAuth();
+  final client = http.Client();
+  final session = AccountSession();
+  bool remember = false;
+  bool busy = false, attested = false, loaded = false, verified = false;
+  String message = '',
+      goal = goals.first,
+      level = levels.first,
+      equipment = equipmentOptions.first;
+  int duration = 30;
+  final days = <int>{0, 2, 4};
+
+  @override
+  void initState() {
+    super.initState();
+    restore();
+  }
+
+  void resetPreferences() {
+    loaded = false;
+    verified = false;
+    attested = false;
+    goal = goals.first;
+    level = levels.first;
+    equipment = equipmentOptions.first;
+    duration = 30;
+    days
+      ..clear()
+      ..addAll([0, 2, 4]);
+  }
+
+  Future<void> clearAfterFailure() async {
+    resetPreferences();
+    try {
+      await session.clear();
+    } catch (_) {
+      message =
+          'Could not clear saved session. Retry clearing the device session.';
+    }
+  }
+
+  Future<void> restore() async {
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      AccountSession.checkEndpoints();
+      if (await session.restore()) {
+        remember = true;
+        await loadAccount();
+      }
+    } on AccountFailure catch (e) {
+      message = e.message;
+      await clearAfterFailure();
+    } catch (_) {
+      message = 'Could not restore the saved account. Sign in again.';
+      await clearAfterFailure();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<http.Response> request(
+    String path, {
+    String method = 'GET',
+    Map<String, Object?>? data,
+  }) async {
+    AccountSession.checkEndpoints();
+    final token = await session.accessToken();
+    final req = http.Request(method, Uri.parse('$accountBase/api/v1/me$path'))
+      ..followRedirects = false
+      ..headers['Authorization'] = 'Bearer $token'
+      ..headers['Accept'] = 'application/json';
+    if (data != null) {
+      req.headers['Content-Type'] = 'application/json';
+      req.body = jsonEncode(data);
+    }
+    final response = await (() async => http.Response.fromStream(
+      await client.send(req),
+    ))().timeout(const Duration(seconds: 15));
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      resetPreferences();
+      await session.clear();
+      throw const AccountFailure(
+        'Session expired or account unavailable. Sign in again.',
+      );
+    }
+    if (response.statusCode != 200 && response.statusCode != 204) {
+      throw _AccountHttpFailure(
+        'Server returned HTTP ${response.statusCode}. Check the backend and try again.',
+      );
+    }
+    return response;
+  }
+
+  Future<void> loadAccount() async {
+    resetPreferences();
+    final response = await request('/provision', method: 'POST');
+    final profile = jsonDecode(response.body) as Map<String, dynamic>;
+    verified = profile['adultVerified'] == true;
+    final preferences = await request('/preferences');
+    if (preferences.statusCode == 200) {
+      final p = jsonDecode(preferences.body) as Map<String, dynamic>;
+      goal = p['goal'] as String;
+      level = p['experience'] as String;
+      equipment = p['equipment'] as String;
+      duration = p['durationMinutes'] as int;
+      days
+        ..clear()
+        ..addAll((p['days'] as List).cast<int>());
+      attested = p['adultAttested'] == true;
+    }
+    loaded = true;
+    message = preferences.statusCode == 200
+        ? 'Saved preferences loaded.'
+        : 'Welcome! Set your preferences.';
+  }
+
+  Future<void> signIn() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      message = '';
+      resetPreferences();
+    });
+    try {
+      AccountSession.checkEndpoints();
+      await session.clear();
+      final result = await auth.authorizeAndExchangeCode(
+        AuthorizationTokenRequest(
+          accountClientId,
+          accountRedirect,
+          discoveryUrl: '$accountIssuer/.well-known/openid-configuration',
+          scopes: ['openid'],
+          promptValues: ['login'],
+          allowInsecureConnections: AccountSession.insecure,
+        ),
+      );
+      if (!mounted) return;
+      await session.accept(result, remember: remember);
+      await loadAccount();
+    } on FlutterAppAuthUserCancelledException {
+      message = 'Sign-in cancelled.';
+      await clearAfterFailure();
+    } on AccountFailure catch (e) {
+      message = e.message;
+      await clearAfterFailure();
+    } catch (_) {
+      message = 'Sign-in failed. Check Keycloak, secure storage and backend.';
+      await clearAfterFailure();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> save() async {
+    if (busy || !loaded || !attested || days.isEmpty) return;
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      await request(
+        '/preferences',
+        method: 'PUT',
+        data: {
+          'goal': goal,
+          'experience': level,
+          'equipment': equipment,
+          'days': (days.toList()..sort()),
+          'durationMinutes': duration,
+          'adultAttested': true,
+        },
+      );
+      message = 'Preferences saved to your account.';
+    } on _AccountHttpFailure catch (e) {
+      message = e.message;
+    } on AccountFailure catch (e) {
+      message = e.message;
+      await clearAfterFailure();
+    } catch (_) {
+      message = 'Could not save. Check your connection and retry.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> signOut({bool browser = true}) async {
+    if (busy) return;
+    final hint = session.idToken;
+    setState(() {
+      busy = true;
+      message = '';
+      resetPreferences();
+      remember = false;
+    });
+    try {
+      await session.clear();
+      message = 'Device session cleared.';
+      if (browser && hint != null) {
+        try {
+          AccountSession.checkEndpoints();
+          await auth.endSession(
+            EndSessionRequest(
+              idTokenHint: hint,
+              discoveryUrl: '$accountIssuer/.well-known/openid-configuration',
+              postLogoutRedirectUrl: accountRedirect,
+              allowInsecureConnections: AccountSession.insecure,
+            ),
+          );
+          message = 'Signed out of this device and completed browser logout.';
+        } catch (_) {
+          message = 'Device session cleared. Browser logout was not confirmed.';
+        }
+      } else {
+        message = 'Device session cleared. Browser session may remain.';
+      }
+    } catch (_) {
+      message =
+          'Could not clear saved credentials. Retry clearing the device session.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    session.forgetMemory();
+    client.close();
+    super.dispose();
+  }
+
+  Widget options(
+    String title,
+    List<String> values,
+    String value,
+    ValueChanged<String> change,
+  ) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final item in values)
+              ChoiceChip(
+                label: Text(item),
+                selected: item == value,
+                onSelected: busy ? null : (_) => setState(() => change(item)),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Account sign-in')),
+      body: SafeArea(
+        child: PageBody(
+          children: [
+            const SectionTitle(
+              'Your fitness space',
+              subtitle: 'Your preferences follow your account.',
+            ),
+            if (!loaded) ...[
+              const Panel(
+                child: Notice(
+                  'Local development sign-in. Use a test account only. Passwords are entered in the Keycloak browser, not Formivaro.',
+                ),
+              ),
+              Material(
+                type: MaterialType.transparency,
+                child: CheckboxListTile(
+                  value: remember,
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() => remember = v ?? false),
+                  title: const Text('Keep me signed in on this device'),
+                  subtitle: const Text('Use only on a private device.'),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: busy ? null : signIn,
+                icon: const Icon(Icons.lock_outline),
+                label: const Text('Continue with secure sign-in'),
+              ),
+              TextButton(
+                onPressed: busy ? null : () => signOut(browser: false),
+                child: const Text('Clear saved device session'),
+              ),
+            ] else ...[
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Account connected',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      session.remembered
+                          ? 'Session remembered on this device'
+                          : 'Session kept in memory only',
+                    ),
+                    Text(
+                      verified
+                          ? 'Adult verification recorded'
+                          : 'Adult verification not completed',
+                    ),
+                    const SizedBox(height: 8),
+                    const Notice(
+                      'Basic preferences only. The adult eligibility gate and actual fitness records are not enabled.',
+                    ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: attested,
+                        onChanged: busy
+                            ? null
+                            : (v) => setState(() => attested = v ?? false),
+                        title: const Text('I confirm I am 18 or older'),
+                        subtitle: const Text(
+                          'Self-attestation is not age verification.',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              options('Fitness goal', goals, goal, (v) => goal = v),
+              options('Experience', levels, level, (v) => level = v),
+              options(
+                'Equipment',
+                equipmentOptions,
+                equipment,
+                (v) => equipment = v,
+              ),
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Preferred workout days'),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (var i = 0; i < 7; i++)
+                          FilterChip(
+                            label: Text(
+                              [
+                                'Mon',
+                                'Tue',
+                                'Wed',
+                                'Thu',
+                                'Fri',
+                                'Sat',
+                                'Sun',
+                              ][i],
+                            ),
+                            selected: days.contains(i),
+                            onSelected: busy
+                                ? null
+                                : (v) => setState(() {
+                                    if (v) {
+                                      days.add(i);
+                                    } else {
+                                      days.remove(i);
+                                    }
+                                  }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Session duration: $duration min'),
+                    Slider(
+                      value: duration.toDouble(),
+                      min: 15,
+                      max: 90,
+                      divisions: 5,
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() => duration = v.round()),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton(
+                onPressed: busy || !attested || days.isEmpty ? null : save,
+                child: const Text('Save preferences'),
+              ),
+              OutlinedButton(
+                onPressed: busy ? null : () => signOut(),
+                child: const Text('Sign out'),
+              ),
+            ],
+            if (busy) const LinearProgressIndicator(),
+            if (message.isNotEmpty)
+              Semantics(liveRegion: true, child: Notice(message)),
+            const Notice(
+              'The fitness dashboard remains an independent sample-data preview. No ads or subscriptions.',
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _AccountHttpFailure implements Exception {
+  const _AccountHttpFailure(this.message);
+  final String message;
+}
