@@ -35,6 +35,20 @@ void main() {
     (tester) async {
       var requests = 0, opened = 0, edited = 0, signedOut = 0;
       final client = MockClient((request) async {
+        if (request.url.path.endsWith('/workout/plan')) {
+          return http.Response(
+            jsonEncode({
+              'goal': 'General fitness',
+              'experience': 'Beginner',
+              'equipment': 'Gym',
+              'days': [],
+              'note': 'Starter plan',
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/workout/exercises'))
+          return http.Response('[]', 200);
         requests++;
         expect(request.headers['authorization'], 'Bearer fake-test-token');
         expect(request.url.path, startsWith('/api/v1/me/nutrition/days/'));

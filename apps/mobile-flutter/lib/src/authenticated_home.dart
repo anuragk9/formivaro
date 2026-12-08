@@ -4,6 +4,8 @@ import 'account_session.dart';
 import 'design.dart';
 import 'nutrition_api.dart';
 import 'nutrition_screen.dart';
+import 'workout_api.dart';
+import 'workout_screen.dart';
 
 bool canEnterFitnessHome({
   required bool loaded,
@@ -60,7 +62,10 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
       widget.apiOverride ??
       NutritionApi(client: _client!, token: widget.session.accessToken);
   final _diaryKey = GlobalKey<NutritionScreenState>();
-  bool _diaryMounted = false;
+  bool _diaryMounted = false, _workoutMounted = false, _progressMounted = false;
+  final _workoutKey = GlobalKey<WorkoutScreenState>();
+  final _progressKey = GlobalKey<WorkoutScreenState>();
+  late final _workoutApi = WorkoutApi(_api);
   NutritionDay? _day;
   bool _busy = false, _opening = false;
   String _error = '';
@@ -111,7 +116,9 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
     // The existing session manager does not serialize concurrent refreshes.
     // Avoid leaving an in-flight request or discarding an uncertain write.
     if (_busy ||
-        (_tab == 1 && !(_diaryKey.currentState?.canLeaveTab ?? true))) {
+        (_tab == 1 && !(_diaryKey.currentState?.canLeaveTab ?? true)) ||
+        (_tab == 2 && !(_workoutKey.currentState?.canLeaveTab ?? true)) ||
+        (_tab == 3 && !(_progressKey.currentState?.canLeaveTab ?? true))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -124,8 +131,11 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
     setState(() {
       _tab = value;
       if (value == 1) _diaryMounted = true;
+      if (value == 2) _workoutMounted = true;
+      if (value == 3) _progressMounted = true;
     });
     if (value == 0) _load();
+    if (value == 3) _progressKey.currentState?.refresh();
   }
 
   void _openDiary() => _selectTab(1);
@@ -260,15 +270,17 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
             Text(
               '${widget.days.length} preferred days · ${widget.duration} min per session',
             ),
-            const Notice(
-              'These are your saved preferences, not a generated exercise plan.',
+            const Notice('Open Workout to view your generated weekly plan.'),
+            OutlinedButton(
+              onPressed: _locked ? null : () => _selectTab(2),
+              child: const Text('View workout plan'),
             ),
           ],
         ),
       ),
       const Panel(
         child: Notice(
-          'Activity, hydration and body progress will appear here when tracking is connected. No sample records are displayed.',
+          'Activity, hydration and body measurements will appear when tracking is connected. View logged workout sets in Progress.',
         ),
       ),
     ];
@@ -292,44 +304,6 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
     ],
   );
   List<Widget> _content(BuildContext context, int tab) => switch (tab) {
-    2 => [
-      const SectionTitle(
-        'Your workout space',
-        subtitle: 'Preferences saved to your account',
-      ),
-      Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.goal),
-            Text(widget.equipment),
-            const SizedBox(height: 12),
-            _week(context),
-            Text('${widget.duration} min per session'),
-          ],
-        ),
-      ),
-      const Panel(
-        child: Notice(
-          'Personalised exercises and animations are not connected yet.',
-        ),
-      ),
-    ],
-    3 => [
-      const SectionTitle(
-        'Your progress',
-        subtitle: 'Build consistency at your own pace',
-      ),
-      const Panel(
-        child: Notice(
-          'Historical charts and activity tracking are coming later. Your existing nutrition diary supports date navigation.',
-        ),
-      ),
-      OutlinedButton(
-        onPressed: _locked ? null : _openDiary,
-        child: const Text('View nutrition history'),
-      ),
-    ],
     4 => [
       const SectionTitle(
         'Make it yours',
@@ -409,6 +383,25 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
                                 embedded: true,
                                 apiOverride: _api,
                                 onAccessLost: widget.accessLost,
+                              )
+                            : const SizedBox.shrink())
+                      : index == 2
+                      ? (_workoutMounted
+                            ? WorkoutScreen(
+                                key: _workoutKey,
+                                api: _workoutApi,
+                                zone: widget.timeZone,
+                                onAccessLost: widget.accessLost,
+                              )
+                            : const SizedBox.shrink())
+                      : index == 3
+                      ? (_progressMounted
+                            ? WorkoutScreen(
+                                key: _progressKey,
+                                api: _workoutApi,
+                                zone: widget.timeZone,
+                                onAccessLost: widget.accessLost,
+                                progress: true,
                               )
                             : const SizedBox.shrink())
                       : PageBody(

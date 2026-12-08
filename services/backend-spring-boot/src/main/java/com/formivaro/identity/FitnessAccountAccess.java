@@ -38,4 +38,15 @@ public class FitnessAccountAccess {
             }, id).stream().findFirst().orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.FORBIDDEN, "Account unavailable"));
     }
+    public record Preferences(String goal, String experience, String equipment, int days, int minutes) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Preferences workoutPreferences(Owner owner) {
+        return jdbc.query("""
+            select goal, experience, equipment, workout_days, duration_minutes
+            from identity.fitness_preferences where user_id=?
+            """, (rs,n) -> new Preferences(rs.getString(1), rs.getString(2), rs.getString(3),
+                rs.getInt(4), rs.getInt(5)), owner.id()).stream().findFirst().orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.CONFLICT, "Complete fitness preferences first"));
+    }
 }
