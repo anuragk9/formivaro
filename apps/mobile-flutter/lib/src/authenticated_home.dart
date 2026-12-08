@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'account_session.dart';
 import 'design.dart';
 import 'nutrition_api.dart';
+import 'nutrition_screen.dart';
 
 bool canEnterFitnessHome({
   required bool loaded,
@@ -39,7 +40,10 @@ class AuthenticatedHome extends StatefulWidget {
   final String timeZone, goal, equipment;
   final Set<int> days;
   final int duration;
-  final Future<void> Function() openNutrition, signOut;
+  // Compatibility with the Phase 2A.3 account-screen constructor. Dashboard
+  // navigation no longer invokes the legacy standalone diary route.
+  final Future<void> Function() openNutrition;
+  final Future<void> Function() signOut;
   final VoidCallback editPreferences;
   final Future<void> Function(String) accessLost;
   final ValueChanged<ThemeMode>? onThemeChanged;
@@ -49,10 +53,14 @@ class AuthenticatedHome extends StatefulWidget {
 }
 
 class _AuthenticatedHomeState extends State<AuthenticatedHome> {
-  final _client = http.Client();
+  late final http.Client? _client = widget.apiOverride == null
+      ? http.Client()
+      : null;
   late final _api =
       widget.apiOverride ??
-      NutritionApi(client: _client, token: widget.session.accessToken);
+      NutritionApi(client: _client!, token: widget.session.accessToken);
+  final _diaryKey = GlobalKey<NutritionScreenState>();
+  bool _diaryMounted = false;
   NutritionDay? _day;
   bool _busy = false, _opening = false;
   String _error = '';
@@ -66,7 +74,7 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
 
   @override
   void dispose() {
-    _client.close();
+    _client?.close();
     super.dispose();
   }
 
@@ -98,16 +106,29 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
     }
   }
 
-  Future<void> _openDiary() async {
-    if (_locked) return;
-    setState(() => _opening = true);
-    try {
-      await widget.openNutrition();
-      if (mounted) await _load();
-    } finally {
-      if (mounted) setState(() => _opening = false);
+  void _selectTab(int value) {
+    if (value == _tab || _opening) return;
+    // The existing session manager does not serialize concurrent refreshes.
+    // Avoid leaving an in-flight request or discarding an uncertain write.
+    if (_busy ||
+        (_tab == 1 && !(_diaryKey.currentState?.canLeaveTab ?? true))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Finish the current request or resolve the pending retry before switching tabs.',
+          ),
+        ),
+      );
+      return;
     }
+    setState(() {
+      _tab = value;
+      if (value == 1) _diaryMounted = true;
+    });
+    if (value == 0) _load();
   }
+
+  void _openDiary() => _selectTab(1);
 
   Future<void> _signOut() async {
     if (_locked) return;
@@ -270,7 +291,7 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
         ),
     ],
   );
-  List<Widget> _content(BuildContext context) => switch (_tab) {
+  List<Widget> _content(BuildContext context, int tab) => switch (tab) {
     2 => [
       const SectionTitle(
         'Your workout space',
@@ -359,25 +380,49 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     child: Scaffold(
-      appBar: AppBar(title: const Text('Formivaro')),
+      appBar: AppBar(
+        title: Text(
+          [
+            'Formivaro',
+            'Nutrition diary',
+            'Workout',
+            'Progress',
+            'Profile',
+          ][_tab],
+        ),
+        automaticallyImplyLeading: false,
+      ),
       body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          child: PageBody(key: ValueKey(_tab), children: _content(context)),
+        child: IndexedStack(
+          index: _tab,
+          children: [
+            for (var index = 0; index < 5; index++)
+              TickerMode(
+                enabled: index == _tab,
+                child: PrimaryScrollController.none(
+                  child: index == 1
+                      ? (_diaryMounted
+                            ? NutritionScreen(
+                                key: _diaryKey,
+                                session: widget.session,
+                                timeZone: widget.timeZone,
+                                embedded: true,
+                                apiOverride: _api,
+                                onAccessLost: widget.accessLost,
+                              )
+                            : const SizedBox.shrink())
+                      : PageBody(
+                          key: PageStorageKey('fitness-tab-$index'),
+                          children: _content(context, index),
+                        ),
+                ),
+              ),
+          ],
         ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (value) {
-          if (_locked) return;
-          if (value == 1) {
-            _openDiary();
-          } else {
-            setState(() => _tab = value);
-          }
-        },
+        onDestinationSelected: _selectTab,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),

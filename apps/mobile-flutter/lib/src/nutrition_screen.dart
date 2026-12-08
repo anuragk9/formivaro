@@ -12,19 +12,29 @@ class NutritionScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.timeZone,
-  });
+    this.embedded = false,
+    this.onAccessLost,
+    this.apiOverride,
+  }) : assert(!embedded || onAccessLost != null);
   final AccountSession session;
   final String timeZone;
+  final bool embedded;
+  final Future<void> Function(String)? onAccessLost;
+  final NutritionApi? apiOverride;
   @override
-  State<NutritionScreen> createState() => _NutritionScreenState();
+  NutritionScreenState createState() => NutritionScreenState();
 }
 
-class _NutritionScreenState extends State<NutritionScreen> {
-  final _client = http.Client();
-  late final _api = NutritionApi(
-    client: _client,
-    token: widget.session.accessToken,
-  );
+class NutritionScreenState extends State<NutritionScreen> {
+  late final http.Client? _client = widget.apiOverride == null
+      ? http.Client()
+      : null;
+  late final _api =
+      widget.apiOverride ??
+      NutritionApi(client: _client!, token: widget.session.accessToken);
+
+  // Preserve pending operations rather than losing the original retry ID.
+  bool get canLeaveTab => !_busy && _pending == null;
   late DateTime _date;
   NutritionDay? _day;
   bool _busy = false, _blocked = false, _sessionEnded = false;
@@ -47,7 +57,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
 
   @override
   void dispose() {
-    _client.close();
+    _client?.close();
     super.dispose();
   }
 
@@ -84,6 +94,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
       _error = 'Could not complete the request. Retry or refresh.';
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+    if (mounted && _blocked && widget.embedded) {
+      await widget.onAccessLost!(_error);
     }
   }
 
@@ -257,6 +270,216 @@ class _NutritionScreenState extends State<NutritionScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final day = _day;
+    final body = PageBody(
+      key: const PageStorageKey('nutrition-diary'),
+      children: [
+        if (widget.embedded)
+          Row(
+            children: [
+              const Expanded(
+                child: SectionTitle(
+                  'Fuel your day',
+                  subtitle: 'Your private food diary · saved to your account',
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh diary',
+                onPressed: _busy || _blocked || _pending != null ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          )
+        else
+          const SectionTitle(
+            'Fuel your day',
+            subtitle: 'Your private food diary · saved to your account',
+          ),
+        Panel(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Previous day',
+                    onPressed:
+                        _busy ||
+                            _blocked ||
+                            _pending != null ||
+                            !_date.isAfter(earliestDiaryDate(_today))
+                        ? null
+                        : () => _changeDate(
+                            _date.subtract(const Duration(days: 1)),
+                          ),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: _busy || _blocked || _pending != null
+                          ? null
+                          : _pickDate,
+                      child: Text(diaryDate(_date)),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next day',
+                    onPressed:
+                        _busy ||
+                            _blocked ||
+                            _pending != null ||
+                            !_date.isBefore(_today)
+                        ? null
+                        : () => _changeDate(_date.add(const Duration(days: 1))),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+              Text(
+                'Account time zone: ${widget.timeZone}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error.isNotEmpty)
+          Semantics(liveRegion: true, child: Panel(child: Notice(_error))),
+        if (_sessionEnded && !widget.embedded)
+          FilledButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(true),
+            child: const Text('Return to sign-in'),
+          ),
+        if (_pending != null)
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Notice(
+                  'The result is uncertain. Retry the same operation to avoid duplicate records.',
+                ),
+                FilledButton(
+                  onPressed: _busy ? null : _retry,
+                  child: const Text('Retry same operation'),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : _discardPending,
+                  child: const Text('Stop retrying and refresh'),
+                ),
+              ],
+            ),
+          ),
+        if (day != null) ...[
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Logged energy'),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: day.totals.kcal),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 250),
+                  builder: (context, value, _) => Text(
+                    '${_number(value)} kcal',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 8,
+                  children: [
+                    Text('Protein ${_number(day.totals.protein)} g'),
+                    Text('Carbs ${_number(day.totals.carbs)} g'),
+                    Text('Fat ${_number(day.totals.fat)} g'),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Notice(
+                  'Estimated from the nutrition values and portions you enter. No calorie target is set.',
+                ),
+              ],
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: _enabled ? _createFood : null,
+            icon: const Icon(Icons.add),
+            label: const Text('Create food from nutrition label'),
+          ),
+          const Notice(
+            'Photo scanning and public food search are coming later. Only your saved foods are available now.',
+          ),
+          for (final meal in mealNames.entries)
+            Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          meal.value,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Add food to ${meal.value}',
+                        onPressed: _enabled ? () => _add(meal.key) : null,
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '${_number(day.entries.where((e) => e.meal == meal.key).fold<double>(0, (a, e) => a + e.nutrients.kcal))} kcal',
+                  ),
+                  if (!day.entries.any((e) => e.meal == meal.key))
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Text('Nothing logged yet.'),
+                    ),
+                  for (final e in day.entries.where(
+                    (e) => e.meal == meal.key,
+                  )) ...[
+                    const Divider(),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(e.foodName),
+                              Text(
+                                '${_number(e.grams)} g · ${_number(e.nutrients.kcal)} kcal',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Edit ${e.foodName}',
+                          onPressed: _enabled ? () => _edit(e) : null,
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove ${e.foodName}',
+                          onPressed: _enabled ? () => _delete(e) : null,
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ] else if (!_busy && !_blocked && _pending == null)
+          OutlinedButton(onPressed: _load, child: const Text('Load diary')),
+      ],
+    );
+    // In tab mode the parent owns the only Scaffold and NavigationBar.
+    if (widget.embedded) return body;
     return PopScope(
       canPop: !_busy && _pending == null && !_sessionEnded,
       child: Scaffold(
@@ -283,211 +506,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
             ),
           ],
         ),
-        body: SafeArea(
-          child: PageBody(
-            children: [
-              const SectionTitle(
-                'Fuel your day',
-                subtitle: 'Your private food diary · saved to your account',
-              ),
-              Panel(
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Previous day',
-                          onPressed:
-                              _busy ||
-                                  _blocked ||
-                                  _pending != null ||
-                                  !_date.isAfter(earliestDiaryDate(_today))
-                              ? null
-                              : () => _changeDate(
-                                  _date.subtract(const Duration(days: 1)),
-                                ),
-                          icon: const Icon(Icons.chevron_left),
-                        ),
-                        Expanded(
-                          child: TextButton(
-                            onPressed: _busy || _blocked || _pending != null
-                                ? null
-                                : _pickDate,
-                            child: Text(diaryDate(_date)),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Next day',
-                          onPressed:
-                              _busy ||
-                                  _blocked ||
-                                  _pending != null ||
-                                  !_date.isBefore(_today)
-                              ? null
-                              : () => _changeDate(
-                                  _date.add(const Duration(days: 1)),
-                                ),
-                          icon: const Icon(Icons.chevron_right),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Account time zone: ${widget.timeZone}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              if (_busy) const LinearProgressIndicator(),
-              if (_error.isNotEmpty)
-                Semantics(
-                  liveRegion: true,
-                  child: Panel(child: Notice(_error)),
-                ),
-              if (_sessionEnded)
-                FilledButton(
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).pop(true),
-                  child: const Text('Return to sign-in'),
-                ),
-              if (_pending != null)
-                Panel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Notice(
-                        'The result is uncertain. Retry the same operation to avoid duplicate records.',
-                      ),
-                      FilledButton(
-                        onPressed: _busy ? null : _retry,
-                        child: const Text('Retry same operation'),
-                      ),
-                      TextButton(
-                        onPressed: _busy ? null : _discardPending,
-                        child: const Text('Stop retrying and refresh'),
-                      ),
-                    ],
-                  ),
-                ),
-              if (day != null) ...[
-                Panel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Logged energy'),
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(end: day.totals.kcal),
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 250),
-                        builder: (context, value, _) => Text(
-                          '${_number(value)} kcal',
-                          style: Theme.of(context).textTheme.headlineMedium
-                              ?.copyWith(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w800,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 16,
-                        runSpacing: 8,
-                        children: [
-                          Text('Protein ${_number(day.totals.protein)} g'),
-                          Text('Carbs ${_number(day.totals.carbs)} g'),
-                          Text('Fat ${_number(day.totals.fat)} g'),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const Notice(
-                        'Estimated from the nutrition values and portions you enter. No calorie target is set.',
-                      ),
-                    ],
-                  ),
-                ),
-                FilledButton.icon(
-                  onPressed: _enabled ? _createFood : null,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Create food from nutrition label'),
-                ),
-                const Notice(
-                  'Photo scanning and public food search are coming later. Only your saved foods are available now.',
-                ),
-                for (final meal in mealNames.entries)
-                  Panel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                meal.value,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Add food to ${meal.value}',
-                              onPressed: _enabled ? () => _add(meal.key) : null,
-                              icon: const Icon(Icons.add_circle_outline),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          '${_number(day.entries.where((e) => e.meal == meal.key).fold<double>(0, (a, e) => a + e.nutrients.kcal))} kcal',
-                        ),
-                        if (!day.entries.any((e) => e.meal == meal.key))
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 10),
-                            child: Text('Nothing logged yet.'),
-                          ),
-                        for (final e in day.entries.where(
-                          (e) => e.meal == meal.key,
-                        )) ...[
-                          const Divider(),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(e.foodName),
-                                    Text(
-                                      '${_number(e.grams)} g · ${_number(e.nutrients.kcal)} kcal',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Edit ${e.foodName}',
-                                onPressed: _enabled ? () => _edit(e) : null,
-                                icon: const Icon(Icons.edit_outlined),
-                              ),
-                              IconButton(
-                                tooltip: 'Remove ${e.foodName}',
-                                onPressed: _enabled ? () => _delete(e) : null,
-                                icon: const Icon(Icons.delete_outline),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-              ] else if (!_busy && !_blocked && _pending == null)
-                OutlinedButton(
-                  onPressed: _load,
-                  child: const Text('Load diary'),
-                ),
-            ],
-          ),
-        ),
+        body: SafeArea(child: body),
       ),
     );
   }
