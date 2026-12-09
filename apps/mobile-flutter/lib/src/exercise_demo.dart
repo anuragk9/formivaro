@@ -1,8 +1,35 @@
 import 'dart:math' as math;
+import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'exercise_muscles.dart';
+import 'gym_motion.dart';
 
 /// Original schematic illustrations; not a trainer-reviewed form tutorial.
+const gymAnimatedExercises = {
+  'barbell-bench-press',
+  'incline-dumbbell-press',
+  'chest-press-machine',
+  'pec-deck',
+  'lat-pulldown',
+  'seated-cable-row',
+  'dumbbell-shoulder-press',
+  'lateral-raise',
+  'barbell-curl',
+  'hammer-curl',
+  'triceps-pushdown',
+  'leg-press',
+  'leg-extension',
+  'leg-curl',
+  'barbell-squat',
+  'romanian-deadlift',
+  'dumbbell-shrug',
+  'standing-calf-machine',
+  'cable-face-pull',
+  'ab-crunch',
+};
 const animatedExercises = {
+  ...gymAnimatedExercises,
   'chair-squat',
   'wall-pushup',
   'bridge',
@@ -40,6 +67,36 @@ class _ExerciseDemoState extends State<ExerciseDemo>
     duration: const Duration(seconds: 4),
   );
   bool _playing = false;
+  String? _mediaAsset, _mediaCredit;
+  @override
+  void initState() {
+    super.initState();
+    _loadMedia();
+  }
+
+  Future<void> _loadMedia() async {
+    try {
+      final raw = await rootBundle.loadString(
+        'assets/exercise_media/manifest.json',
+      );
+      final row = (jsonDecode(raw) as Map<String, dynamic>)[widget.id];
+      if (row is! Map<String, dynamic>) return;
+      final asset = row['asset'], credit = row['credit'];
+      if (asset is! String ||
+          credit is! String ||
+          credit.trim().isEmpty ||
+          asset != 'assets/exercise_media/${widget.id}.gif')
+        return;
+      if (mounted)
+        setState(() {
+          _mediaAsset = asset;
+          _mediaCredit = credit;
+        });
+    } catch (_) {
+      /* Optional locally bundled media; default to original sketch. */
+    }
+  }
+
   @override
   void dispose() {
     _animation.dispose();
@@ -76,23 +133,47 @@ class _ExerciseDemoState extends State<ExerciseDemo>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 240,
-              height: 190,
-              child: AnimatedBuilder(
-                animation: _animation,
-                builder: (_, child) => CustomPaint(
-                  painter: _MotionPainter(
-                    widget.id,
-                    reduced
-                        ? 0
-                        : (1 - math.cos(_animation.value * 2 * math.pi)) / 2,
-                    scheme.primary,
-                    scheme.onSurfaceVariant,
+            if (_mediaAsset != null && _playing && !reduced)
+              SizedBox(
+                width: 280,
+                height: 200,
+                child: Image.asset(
+                  _mediaAsset!,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, error, stack) => const Center(
+                    child: Text(
+                      'Media unavailable. Pause to view the movement sketch.',
+                    ),
                   ),
                 ),
+              )
+            else
+              SizedBox(
+                width: 280,
+                height: 200,
+                child: AnimatedBuilder(
+                  animation: _animation,
+                  builder: (_, child) {
+                    final phase = reduced
+                        ? 0.0
+                        : (1 - math.cos(_animation.value * 2 * math.pi)) / 2;
+                    return CustomPaint(
+                      painter: gymAnimatedExercises.contains(widget.id)
+                          ? GymMotionPainter(
+                              widget.id,
+                              phase,
+                              scheme.onSurfaceVariant,
+                            )
+                          : _MotionPainter(
+                              widget.id,
+                              phase,
+                              scheme.primary,
+                              scheme.onSurfaceVariant,
+                            ),
+                    );
+                  },
+                ),
               ),
-            ),
             if (!reduced)
               OutlinedButton.icon(
                 onPressed: _toggle,
@@ -103,10 +184,19 @@ class _ExerciseDemoState extends State<ExerciseDemo>
               ),
             if (reduced)
               const Text('Reduced motion: static starting position.'),
+            if (_mediaCredit != null)
+              Text(_mediaCredit!, style: Theme.of(context).textTheme.bodySmall),
+            if (_mediaAsset != null && !_playing && !reduced)
+              const Text(
+                'Play to view the bundled animation; paused view shows the movement sketch.',
+              ),
+            const Divider(),
+            ExerciseMuscles(id: widget.id),
+            const Divider(),
             Text(widget.instructions),
             const SizedBox(height: 8),
             const Text(
-              'Schematic movement only. Not a trainer-reviewed form guide. Move comfortably and stop for pain.',
+              'Red on the muscle map shows primary targets; orange shows supporting muscles. Motion sketches illustrate movement, not exact muscle activation or a trainer-reviewed form guide. Move comfortably and stop for pain.',
             ),
           ],
         ),

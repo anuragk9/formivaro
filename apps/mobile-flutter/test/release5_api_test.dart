@@ -79,23 +79,26 @@ void main() {
     expect(calls, 2);
   });
   test('schematic demonstrations cover all 16 Release 5 exercise IDs', () {
-    expect(animatedExercises, {
-      'chair-squat',
-      'wall-pushup',
-      'bridge',
-      'bird-dog',
-      'calf-raise',
-      'prone-w',
-      'dumbbell-row',
-      'goblet-squat',
-      'dumbbell-press',
-      'dumbbell-curl',
-      'heel-slide',
-      'shoulder-roll',
-      'seated-knee-extension',
-      'wall-slide',
-      'standing-march',
-      'seated-ankle-pump',
-    });
+    expect(
+      animatedExercises,
+      containsAll({
+        'chair-squat',
+        'wall-pushup',
+        'bridge',
+        'bird-dog',
+        'calf-raise',
+        'prone-w',
+        'dumbbell-row',
+        'goblet-squat',
+        'dumbbell-press',
+        'dumbbell-curl',
+        'heel-slide',
+        'shoulder-roll',
+        'seated-knee-extension',
+        'wall-slide',
+        'standing-march',
+        'seated-ankle-pump',
+      }),
+    );
   });
 }

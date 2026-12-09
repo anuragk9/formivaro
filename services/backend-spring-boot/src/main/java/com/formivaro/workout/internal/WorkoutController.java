@@ -40,7 +40,7 @@ public class WorkoutController {
         if(input==null||input.date()==null||input.date().isAfter(today)||!input.date().isAfter(today.minusYears(1))||input.reps()==null||input.reps()<1||input.reps()>100||input.weightKg()==null||input.weightKg().scale()>2||input.weightKg().compareTo(BigDecimal.ZERO)<0||input.weightKg().compareTo(BigDecimal.valueOf(500))>0)
             throw error(HttpStatus.BAD_REQUEST,"Invalid set");
         var ex=WorkoutPlan.CATALOGUE.stream().filter(e->e.id().equals(input.exerciseId())).findFirst().orElseThrow(()->error(HttpStatus.BAD_REQUEST,"Unknown exercise"));
-        if(!ex.equipment().contains("Dumbbell") && input.weightKg().signum()!=0) throw error(HttpStatus.BAD_REQUEST,"External weight not supported for this exercise");
+        if(!WorkoutPlan.supportsExternalLoad(ex) && input.weightKg().signum()!=0) throw error(HttpStatus.BAD_REQUEST,"External weight not supported for this exercise");
         if(Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from workout.deleted_set where user_id=? and id=?)",Boolean.class,owner.id(),id))) throw error(HttpStatus.CONFLICT,"Set removed");
         var prior=read(owner.id(),id);
         if(!prior.isEmpty()) {

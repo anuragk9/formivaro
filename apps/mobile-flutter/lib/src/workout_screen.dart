@@ -5,6 +5,7 @@ import 'design.dart';
 import 'nutrition_api.dart';
 import 'workout_api.dart';
 import 'exercise_demo.dart';
+import 'exercise_muscles.dart';
 
 /// Embedded destinations. Requests are serialized with the parent navigation guard.
 class WorkoutScreen extends StatefulWidget {
@@ -213,6 +214,11 @@ class WorkoutScreenState extends State<WorkoutScreen> {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         Text('${e['muscle']} · ${e['equipment']}'),
+        if (exerciseTargets.containsKey(e['id']))
+          Text(
+            'Primary: ${exerciseTargets[e['id']]!.$1}',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         const SizedBox(height: 8),
         if (sets != null) Text('$sets set(s) × $reps reps · $rest sec rest'),
         Text(e['instructions'] as String),
@@ -433,9 +439,10 @@ class WorkoutScreenState extends State<WorkoutScreen> {
           ),
         ),
         for (final e in _library.where(
-          (e) => '${e['name']} ${e['muscle']} ${e['equipment']}'
-              .toLowerCase()
-              .contains(_query),
+          (e) =>
+              '${e['name']} ${e['muscle']} ${e['equipment']} ${exerciseTargets[e['id']]?.$1 ?? ''} ${exerciseTargets[e['id']]?.$2 ?? ''}'
+                  .toLowerCase()
+                  .contains(_query),
         ))
           _exercise(e),
         if (_library.isEmpty && !_busy)
@@ -612,8 +619,13 @@ class _SetDialogState extends State<_SetDialog> {
   late final _reps = TextEditingController(text: '${widget.target}');
   final _kg = TextEditingController(text: '0');
   String? _error;
-  bool get weighted =>
-      (widget.exercise['equipment'] as String).contains('Dumbbell');
+  bool get weighted {
+    final equipment = (widget.exercise['equipment'] as String).toLowerCase();
+    return equipment.contains('dumbbell') ||
+        equipment.contains('barbell') ||
+        equipment.contains('machine');
+  }
+
   @override
   void dispose() {
     _reps.dispose();
@@ -659,7 +671,7 @@ class _SetDialogState extends State<_SetDialog> {
                 decimal: true,
               ),
               decoration: const InputDecoration(
-                labelText: 'Total external load (kg)',
+                labelText: 'Total external load / selected machine load (kg)',
               ),
             ),
           if (_error != null) Text(_error!),

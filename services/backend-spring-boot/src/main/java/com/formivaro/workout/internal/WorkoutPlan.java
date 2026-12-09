@@ -25,8 +25,32 @@ final class WorkoutPlan {
         new Exercise("seated-knee-extension","Seated knee extension","Legs","Chair","Sit in a stable chair. Straighten one knee to a comfortable range, then lower slowly. Alternate sides."),
         new Exercise("wall-slide","Wall slide","Shoulders","Wall","Stand near a wall. Slide hands upward within a comfortable range without forcing the shoulders, then lower."),
         new Exercise("standing-march","Supported standing march","Hips","Chair","Hold a stable support. Lift one knee a little, lower slowly, and alternate sides."),
-        new Exercise("seated-ankle-pump","Seated ankle pump","Calves","Chair","Sit comfortably with feet supported. Gently lift toes and then heels without forcing range."));
+        new Exercise("seated-ankle-pump","Seated ankle pump","Calves","Chair","Sit comfortably with feet supported. Gently lift toes and then heels without forcing range."),
+        new Exercise("barbell-bench-press","Flat Barbell Bench Press","Chest","Barbell and bench","Use a stable bench, rack safeties and a spotter. Lower a light bar towards the chest under control and press upward. Keep feet supported."),
+        new Exercise("incline-dumbbell-press","Incline Dumbbell Press","Chest","Dumbbells and incline bench","Set a modest incline. Lower dumbbells beside the upper chest within a comfortable range, then press upward without bouncing."),
+        new Exercise("chest-press-machine","Machine Chest Press","Chest","Chest press machine","Adjust the seat so handles align near chest height. Press forward smoothly and return without letting the stack slam."),
+        new Exercise("pec-deck","Pec Deck / Butterfly","Chest","Pec deck machine","Adjust the seat and handles. Bring arms together in a comfortable arc with soft elbows; return slowly without overstretching."),
+        new Exercise("lat-pulldown","Lat Pulldown","Back","Cable machine","Secure thighs under the pad. Pull the bar toward the upper chest, not behind the neck. Return overhead slowly without swinging."),
+        new Exercise("seated-cable-row","Seated Cable Row","Back","Cable machine","Sit tall with supported feet. Pull the handle toward the torso, then extend arms slowly without rocking."),
+        new Exercise("dumbbell-shoulder-press","Dumbbell Shoulder Press","Shoulders","Dumbbells","Sit supported or stand stable. Press light dumbbells overhead within a comfortable range and lower under control."),
+        new Exercise("lateral-raise","Dumbbell Side Raise / Lateral Raise","Shoulders","Dumbbells","Raise light dumbbells out to the sides to a comfortable height with slightly bent elbows. Lower slowly without swinging."),
+        new Exercise("barbell-curl","Barbell Biceps Curl","Biceps","Barbell","Stand steady with elbows near the sides. Curl a light bar without leaning back, and lower slowly."),
+        new Exercise("hammer-curl","Dumbbell Hammer Curl","Biceps","Dumbbells","Hold dumbbells with palms facing each other. Bend elbows while keeping upper arms still, then lower slowly."),
+        new Exercise("triceps-pushdown","Cable Triceps Pushdown","Triceps","Cable machine","Keep elbows near your sides. Extend elbows to press the cable handle downward; return slowly without leaning on the handle."),
+        new Exercise("leg-press","Leg Press Machine","Legs","Leg press machine","Adjust the seat and safety stops. Keep feet flat on the platform. Bend knees to a comfortable depth, then press without locking knees."),
+        new Exercise("leg-extension","Leg Extension Machine","Legs","Leg extension machine","Align knees with the machine pivot and pad above ankles. Extend knees within a comfortable range, then lower slowly."),
+        new Exercise("leg-curl","Seated Leg Curl Machine","Legs","Leg curl machine","Adjust the seat and pads according to the machine. Bend knees against resistance, then return slowly."),
+        new Exercise("barbell-squat","Barbell Back Squat","Legs","Barbell and squat rack","Use a rack with safeties and appropriate supervision. Squat to a comfortable depth, keeping feet grounded. Stand smoothly with a light load."),
+        new Exercise("romanian-deadlift","Romanian Deadlift (RDL)","Legs","Barbell","With soft knees, hinge at the hips and keep the bar close to the legs. Stop before losing a comfortable neutral back position and stand tall."),
+        new Exercise("dumbbell-shrug","Dumbbell Shrugs","Shoulders","Dumbbells","Raise shoulders straight upward while holding light dumbbells, then lower slowly without rolling the shoulders."),
+        new Exercise("standing-calf-machine","Standing Calf Raise Machine","Calves","Calf raise machine","Adjust the machine pads and use stable support. Raise heels smoothly and lower within a comfortable range."),
+        new Exercise("cable-face-pull","Cable Face Pull","Shoulders","Cable machine","Set a rope around face height. Pull toward the face with controlled elbows and return slowly without arching the back."),
+        new Exercise("ab-crunch","Abdominal Crunch","Abs","None","Lie with knees bent. Gently curl the upper torso a short distance without pulling the neck; lower slowly."));
     static Exercise find(String id) { return CATALOGUE.stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow(); }
+    static boolean supportsExternalLoad(Exercise e) {
+        return e.equipment().contains("Dumbbell") || e.equipment().contains("Barbell")
+            || e.equipment().toLowerCase(Locale.ROOT).contains("machine");
+    }
     static Plan generate(Preferences p) {
         // Choose maximum non-adjacent subset of preferred days, including Sun/Mon.
         int chosen=0;
@@ -35,7 +59,7 @@ final class WorkoutPlan {
             if (Integer.bitCount(mask)>Integer.bitCount(chosen) && Integer.bitCount(mask)<=3) chosen=mask;
         }
         boolean gym=p.equipment().equals("Gym");
-        String[] strength=gym ? new String[]{"goblet-squat","dumbbell-press","dumbbell-row","bridge","calf-raise"}
+        String[] strength=gym ? new String[]{"leg-press","chest-press-machine","lat-pulldown","bridge","calf-raise"}
             : new String[]{"chair-squat","wall-pushup","prone-w","bridge","bird-dog"};
         int sets=p.experience().equals("Beginner")||p.minutes()==15 ? 1 : 2;
         int count=Math.min(strength.length,p.minutes()==15?3:5);
