@@ -237,6 +237,106 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
+  // Release 6.3 account time zone selector
+  static const accountZones = <String, String>{
+    'Asia/Kolkata': 'India (IST, UTC+05:30)',
+    'UTC': 'UTC',
+    'Asia/Dubai': 'Dubai',
+    'Asia/Kathmandu': 'Nepal',
+    'Asia/Dhaka': 'Bangladesh',
+    'Asia/Singapore': 'Singapore',
+    'Asia/Tokyo': 'Tokyo',
+    'Australia/Sydney': 'Sydney',
+    'Pacific/Auckland': 'Auckland',
+    'Europe/London': 'London',
+    'Europe/Paris': 'Paris',
+    'America/New_York': 'New York',
+    'America/Chicago': 'Chicago',
+    'America/Denver': 'Denver',
+    'America/Los_Angeles': 'Los Angeles',
+  };
+
+  Future<void> changeAccountTimeZone() async {
+    if (busy || !loaded) return;
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Choose your time zone'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            child: Text(
+              'Selecting a zone saves it to your account. Existing diary dates are unchanged. Review and save reminders again after changing zones.',
+            ),
+          ),
+          for (final zone in accountZones.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(dialogContext).pop(zone.key),
+              child: Text(
+                zone.key == nutritionTimeZone
+                    ? '${zone.value} (current)'
+                    : zone.value,
+              ),
+            ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        selected == null ||
+        selected == nutritionTimeZone ||
+        busy ||
+        !loaded)
+      return;
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      final response = await request(
+        '/time-zone',
+        method: 'PUT',
+        data: {'timeZone': selected},
+      );
+      final profile = jsonDecode(response.body) as Map<String, dynamic>;
+      if (profile['timeZone'] != selected)
+        throw StateError('Time zone response mismatch');
+      if (!mounted) return;
+      setState(() {
+        nutritionTimeZone = selected;
+        message = 'Time zone saved. Review and save reminders again.';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Time zone saved: ${accountZones[selected]}. Review reminders.',
+          ),
+        ),
+      );
+    } catch (_) {
+      // If the write outcome is uncertain, reload before allowing dated writes.
+      try {
+        if (!loaded) throw StateError('Session unavailable');
+        final response = await request('');
+        final profile = jsonDecode(response.body) as Map<String, dynamic>;
+        final actual = profile['timeZone'] as String;
+        if (mounted)
+          setState(() {
+            nutritionTimeZone = actual;
+            message =
+                'Checked saved time zone: $actual. Review reminders before continuing.';
+          });
+      } catch (_) {
+        if (mounted) {
+          message =
+              'Could not confirm your time zone. Sign in again before logging fitness data.';
+          await clearAfterFailure();
+        }
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> save() async {
     if (busy || !loaded || !attested || days.isEmpty) return;
     setState(() {
@@ -494,6 +594,33 @@ class _AccountScreenState extends State<AccountScreen> {
                             'Self-attestation is not age verification.',
                           ),
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+                Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Time zone',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        accountZones[nutritionTimeZone] ??
+                            nutritionTimeZone ??
+                            'Not loaded',
+                      ),
+                      const Text(
+                        'Used for daily fitness records and reminder times.',
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: busy || !loaded
+                            ? null
+                            : changeAccountTimeZone,
+                        icon: const Icon(Icons.schedule),
+                        label: const Text('Change time zone'),
                       ),
                     ],
                   ),

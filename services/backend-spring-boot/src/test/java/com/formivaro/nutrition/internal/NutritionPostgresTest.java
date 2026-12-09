@@ -50,7 +50,7 @@ class NutritionPostgresTest {
     static NutritionService.FoodInput food() {
         return new NutritionService.FoodInput("Synthetic label",d("200"),d("10"),d("30"),d("4"));
     }
-    static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
+    static LocalDate today() { return LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")); }
     static NutritionService.EntryInput entry(UUID food,LocalDate date,String grams,Long version) {
         return new NutritionService.EntryInput(food,date,NutritionService.Meal.LUNCH,d(grams),version);
     }
@@ -197,7 +197,7 @@ class NutritionPostgresTest {
         var a=account(true);var b=account(true);var unverified=account(false);
         var storage=new CatalogStorage(jdbc,new FitnessAccountAccess(identity,jdbc));
         var restarted=new CatalogStorage(jdbc,new FitnessAccountAccess(identity,jdbc));
-        var day=jdbc.query("select (current_timestamp at time zone 'UTC')::date",(r,n)->r.getObject(1,LocalDate.class)).getFirst();
+        var day=jdbc.query("select (current_timestamp at time zone 'Asia/Kolkata')::date",(r,n)->r.getObject(1,LocalDate.class)).getFirst();
         tx.executeWithoutResult(t->jdbc.update("delete from nutrition.photo_quota_global where quota_date=?",day));
         for(int i=0;i<5;i++)tx.executeWithoutResult(t->storage.reservePhotoAttempt(a));
         status(429,()->tx.executeWithoutResult(t->restarted.reservePhotoAttempt(a)));

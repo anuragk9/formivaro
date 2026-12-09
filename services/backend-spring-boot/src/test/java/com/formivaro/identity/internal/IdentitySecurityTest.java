@@ -27,6 +27,7 @@ class IdentitySecurityTest {
         mvc.perform(post("/api/v1/me/provision")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/me/preferences")).andExpect(status().isUnauthorized());
         mvc.perform(put("/api/v1/me/preferences")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/v1/me/time-zone")).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
     @Test void authenticatedProfileDoesNotGrantAdultEligibility() throws Exception {
@@ -36,5 +37,12 @@ class IdentitySecurityTest {
     }
     @Test void unimplementedGymRouteRemainsDenied() throws Exception {
         mvc.perform(post("/api/v1/gyms").with(jwt())).andExpect(status().isForbidden());
+    }
+    @Test void authenticatedUserCanChangeTimeZone() throws Exception {
+        when(service.changeTimeZone(any(), eq("Asia/Kolkata"))).thenReturn(
+            new AccountProfile(UUID.randomUUID(), "ACTIVE", false, "Asia/Kolkata", "en", null, 1));
+        mvc.perform(put("/api/v1/me/time-zone").with(jwt())
+            .contentType("application/json").content("{\"timeZone\":\"Asia/Kolkata\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timeZone").value("Asia/Kolkata"));
     }
 }

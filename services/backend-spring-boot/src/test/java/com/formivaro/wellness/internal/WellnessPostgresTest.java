@@ -21,7 +21,7 @@ class WellnessPostgresTest {
     @BeforeAll static void setup(){var ds=new DriverManagerDataSource(db.getJdbcUrl(),db.getUsername(),db.getPassword());Flyway.configure().dataSource(ds).target("7").load().migrate();Flyway.configure().dataSource(ds).load().migrate();jdbc=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));identity=new IdentityService(jdbc);controller=new WellnessController(new FitnessAccountAccess(identity,jdbc),jdbc);}
     static Jwt user(boolean verified){var jwt=Jwt.withTokenValue("test").header("alg","RS256").issuer("http://localhost:8081/realms/formivaro").subject(UUID.randomUUID().toString()).issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300)).build();var p=tx.execute(s->identity.provision(jwt));if(verified)jdbc.update("update identity.user_account set adult_verified_at=now() where id=?",p.id());return jwt;}
     @Test void versionedWritesIsolateAndClearValues(){
-        var a=user(true); var b=user(true); var unverified=user(false); var date=LocalDate.now(ZoneOffset.UTC);
+        var a=user(true); var b=user(true); var unverified=user(false); var date=LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
         var first=new WellnessController.Input(250,new BigDecimal("72.50"),-1L);
         var saved=tx.execute(s->controller.save(a,date,first));
         assertEquals(0,saved.version()); assertEquals(saved,tx.execute(s->controller.save(a,date,first)));

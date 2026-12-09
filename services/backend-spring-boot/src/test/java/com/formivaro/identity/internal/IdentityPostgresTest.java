@@ -76,4 +76,19 @@ class IdentityPostgresTest {
         jdbc.update("update identity.user_account set status='LOCKED' where id=?", service.get(token("prefs-a")).id());
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> controller.read(token("prefs-a"))).getStatusCode().value());
     }
+    @Test void timeZoneIsPersonalAndDoesNotGrantEligibility() {
+        var a=provision("zone-a"); var b=provision("zone-b");
+        assertEquals("Asia/Kolkata", a.timeZone());
+        var changed=tx.execute(s -> service.changeTimeZone(token("zone-a"), "Europe/London"));
+        assertEquals("Europe/London", changed.timeZone());
+        assertEquals(a.version()+1, changed.version());
+        assertFalse(changed.adultVerified());
+        assertEquals(changed, tx.execute(s -> service.changeTimeZone(token("zone-a"), "Europe/London")));
+        assertEquals(b, service.get(token("zone-b")));
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> tx.execute(s -> service.changeTimeZone(token("zone-a"), "IST"))).getStatusCode().value());
+        jdbc.update("update identity.user_account set status='LOCKED' where id=?", a.id());
+        assertEquals(403, assertThrows(ResponseStatusException.class,
+            () -> tx.execute(s -> service.changeTimeZone(token("zone-a"), "UTC"))).getStatusCode().value());
+    }
 }

@@ -37,6 +37,24 @@ public class IdentityService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not provisioned")));
     }
 
+    private static final java.util.Set<String> SELECTABLE_ZONES = java.util.Set.of(
+        "Asia/Kolkata", "UTC", "Asia/Dubai", "Asia/Kathmandu", "Asia/Dhaka", "Asia/Singapore", "Asia/Tokyo", "Australia/Sydney", "Pacific/Auckland", "Europe/London", "Europe/Paris", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles");
+
+    @Transactional
+    public AccountProfile changeTimeZone(Jwt jwt, String zone) {
+        if (zone == null || !SELECTABLE_ZONES.contains(zone))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported time zone");
+        UUID owner = get(jwt).id();
+        // Serialize with logging, retention and account deletion. Never accept a client user ID.
+        var current = jdbc.query("select time_zone from identity.user_account where id=? and status='ACTIVE' for update",
+            (rs, n) -> rs.getString(1), owner).stream().findFirst().orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.FORBIDDEN, "Account unavailable"));
+        if (!current.equals(zone)) {
+            jdbc.update("update identity.user_account set time_zone=?, updated_at=now(), version=version+1 where id=?", zone, owner);
+        }
+        return get(jwt);
+    }
+
     private Optional<AccountProfile> find(Subject subject) {
         return jdbc.query("""
             select u.id, u.status, u.adult_verified_at, u.time_zone, u.locale, u.display_name, u.version

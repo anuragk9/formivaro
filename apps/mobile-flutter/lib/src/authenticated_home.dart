@@ -465,6 +465,7 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.goal),
+            Text('Time zone: ${widget.timeZone}'),
             Text(widget.equipment),
             Text('${widget.days.length} days · ${widget.duration} min'),
             const SizedBox(height: 12),
