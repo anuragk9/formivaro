@@ -16,6 +16,6 @@ public class MealPhotoController {
     @PostMapping(consumes="multipart/form-data") public MealPhotoClient.Result scan(@AuthenticationPrincipal Jwt jwt,@RequestParam("image") MultipartFile image,@RequestParam boolean consent) throws IOException {
         storage.authorize(jwt);
         if(!consent||image.getSize()>1_000_000||image.isEmpty())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Consent and a supported photo are required");
-        var result=client.scan(image.getBytes());storage.authorize(jwt);return result;
+        var result=client.scan(image.getBytes(),()->storage.reservePhotoAttempt(jwt));storage.authorize(jwt);return result;
     }
 }

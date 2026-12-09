@@ -192,4 +192,21 @@ class NutritionPostgresTest {
         assertEquals(d("500.00"),tx.execute(s->nutrition.day(a,today())).totals().kcal());
         status(400,()->tx.execute(s->c.batch(a,java.util.List.of(item,item))));
     }
+
+    @Test void photoQuotaPersistsAndRollsBackExhaustedUserReservations() {
+        var a=account(true);var b=account(true);var unverified=account(false);
+        var storage=new CatalogStorage(jdbc,new FitnessAccountAccess(identity,jdbc));
+        var restarted=new CatalogStorage(jdbc,new FitnessAccountAccess(identity,jdbc));
+        var day=jdbc.query("select (current_timestamp at time zone 'UTC')::date",(r,n)->r.getObject(1,LocalDate.class)).getFirst();
+        tx.executeWithoutResult(t->jdbc.update("delete from nutrition.photo_quota_global where quota_date=?",day));
+        for(int i=0;i<5;i++)tx.executeWithoutResult(t->storage.reservePhotoAttempt(a));
+        status(429,()->tx.executeWithoutResult(t->restarted.reservePhotoAttempt(a)));
+        status(403,()->tx.executeWithoutResult(t->storage.reservePhotoAttempt(unverified)));
+        assertEquals(5,jdbc.queryForObject("select attempts from nutrition.photo_quota_global where quota_date=?",Integer.class,day));
+        tx.executeWithoutResult(t->restarted.reservePhotoAttempt(b));
+        assertEquals(6,jdbc.queryForObject("select attempts from nutrition.photo_quota_global where quota_date=?",Integer.class,day));
+        jdbc.update("update nutrition.photo_quota_global set attempts=20 where quota_date=?",day);
+        status(429,()->tx.executeWithoutResult(t->storage.reservePhotoAttempt(b)));
+        assertEquals(1,jdbc.queryForObject("select attempts from nutrition.photo_quota_user where user_id=? and quota_date=?",Integer.class,identity.get(b).id(),day));
+    }
 }

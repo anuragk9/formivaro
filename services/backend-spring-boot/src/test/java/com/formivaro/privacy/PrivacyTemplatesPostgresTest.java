@@ -5,6 +5,7 @@ import com.formivaro.identity.internal.IdentityService;
 import com.formivaro.nutrition.internal.MealTemplateController;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
@@ -61,6 +62,7 @@ class PrivacyTemplatesPostgresTest {
         tx.execute(s->templates.create(a,UUID.randomUUID(),input(f)));
         jdbc.update("insert into nutrition.diary_entry(user_id,id,food_id,diary_date,meal,grams) values(?,?,?,current_date,'LUNCH',150)",owner,UUID.randomUUID(),f);
         jdbc.update("insert into nutrition.favorite_food values(?,?)",owner,f);
+        jdbc.update("insert into nutrition.photo_quota_user(user_id,quota_date,attempts) values(?,current_date,1)",owner);
         jdbc.update("insert into nutrition.personal_goal(user_id,kcal) values(?,2000)",owner);
         jdbc.update("insert into workout.set_log(user_id,id,exercise_id,exercise_name,log_date,reps,weight_kg) values(?,?,'test','Test',current_date,8,0)",owner,UUID.randomUUID());
         jdbc.update("insert into wellness.daily_log(user_id,log_date,water_ml) values(?,current_date,250)",owner);
@@ -71,7 +73,7 @@ class PrivacyTemplatesPostgresTest {
         status(400,()->tx.execute(s->privacy.delete(a,new PrivacyController.Confirmation("no"))));
         assertEquals("DELETING",tx.execute(s->privacy.delete(a,new PrivacyController.Confirmation("DELETE"))).getBody().status());
         assertEquals("DELETING",tx.execute(s->privacy.delete(a,new PrivacyController.Confirmation("DELETE"))).getBody().status());
-        for(String table:List.of("nutrition.meal_template_item","nutrition.meal_template","nutrition.favorite_food","nutrition.diary_entry","nutrition.deleted_entry","nutrition.food","nutrition.personal_goal","workout.set_log","workout.deleted_set","wellness.daily_log","identity.fitness_preferences"))
+        for(String table:List.of("nutrition.photo_quota_user","nutrition.meal_template_item","nutrition.meal_template","nutrition.favorite_food","nutrition.diary_entry","nutrition.deleted_entry","nutrition.food","nutrition.personal_goal","workout.set_log","workout.deleted_set","wellness.daily_log","identity.fitness_preferences"))
             assertEquals(0L,jdbc.queryForObject("select count(*) from "+table+" where user_id=?",Long.class,owner),table);
         assertEquals(1L,jdbc.queryForObject("select count(*) from nutrition.food where user_id=?",Long.class,other));
         status(403,()->tx.execute(s->identity.provision(a)));status(403,()->tx.execute(s->templates.list(a)));
@@ -81,5 +83,31 @@ class PrivacyTemplatesPostgresTest {
         var jwt=account(false);
         assertEquals(200,tx.execute(s->privacy.export(jwt)).getStatusCode().value());
         assertEquals("DELETING",tx.execute(s->privacy.delete(jwt,new PrivacyController.Confirmation("DELETE"))).getBody().status());
+    }
+
+    @Test void retentionPreservesCurrentHistoryAndReusableFoods() {
+        var a=account(true); var owner=identity.get(a).id(); var f=food(a,"Reusable label");
+        var template=UUID.randomUUID(); tx.execute(s->templates.create(a,template,input(f)));
+        jdbc.update("insert into nutrition.favorite_food values(?,?)",owner,f);
+        jdbc.update("update identity.user_account set time_zone='Asia/Kolkata' where id=?",owner);
+        var cutoff=jdbc.query("select ((current_timestamp at time zone 'Asia/Kolkata')::date - interval '1 year')::date",(r,n)->r.getObject(1,LocalDate.class)).getFirst();
+        var old=UUID.randomUUID();var recent=UUID.randomUUID();
+        jdbc.update("insert into nutrition.diary_entry(user_id,id,food_id,diary_date,meal,grams) values(?,?,?,?,'LUNCH',150)",owner,old,f,cutoff);
+        jdbc.update("insert into nutrition.diary_entry(user_id,id,food_id,diary_date,meal,grams) values(?,?,?,?,'LUNCH',150)",owner,recent,f,cutoff.plusDays(1));
+        var oldSet=UUID.randomUUID();var recentSet=UUID.randomUUID();
+        jdbc.update("insert into workout.set_log(user_id,id,exercise_id,exercise_name,log_date,reps,weight_kg) values(?,?,'test','Test',?,8,0)",owner,oldSet,cutoff);
+        jdbc.update("insert into workout.set_log(user_id,id,exercise_id,exercise_name,log_date,reps,weight_kg) values(?,?,'test','Test',?,8,0)",owner,recentSet,cutoff.plusDays(1));
+        jdbc.update("insert into wellness.daily_log(user_id,log_date,water_ml) values(?,?,250)",owner,cutoff);
+        jdbc.update("insert into wellness.daily_log(user_id,log_date,water_ml) values(?,?,250)",owner,cutoff.plusDays(1));
+        var tm=new DataSourceTransactionManager(jdbc.getDataSource());
+        var retention=new HistoryRetention(jdbc,tm); retention.runBatch(); retention.runBatch();
+        assertEquals(1L,jdbc.queryForObject("select count(*) from nutrition.diary_entry where user_id=? and id=?",Long.class,owner,recent));
+        assertEquals(0L,jdbc.queryForObject("select count(*) from nutrition.diary_entry where user_id=? and id=?",Long.class,owner,old));
+        assertEquals(1L,jdbc.queryForObject("select count(*) from nutrition.deleted_entry where user_id=? and id=?",Long.class,owner,old));
+        assertEquals(1L,jdbc.queryForObject("select count(*) from workout.deleted_set where user_id=? and id=?",Long.class,owner,oldSet));
+        assertEquals(1L,jdbc.queryForObject("select count(*) from workout.set_log where user_id=? and id=?",Long.class,owner,recentSet));
+        assertEquals(1L,jdbc.queryForObject("select count(*) from wellness.daily_log where user_id=?",Long.class,owner));
+        for(String table:List.of("nutrition.food","nutrition.favorite_food","nutrition.meal_template","nutrition.meal_template_item"))
+            assertEquals(1L,jdbc.queryForObject("select count(*) from "+table+" where user_id=?",Long.class,owner),table);
     }
 }

@@ -36,7 +36,7 @@ public class PrivacyController {
         Map.entry("wellness","select * from wellness.daily_log where user_id=? order by log_date")
     );
     // Explicit dependency order. No dynamic SQL identifiers from clients.
-    private static final List<String> PURGE=List.of("nutrition.meal_template_item","nutrition.meal_template","nutrition.favorite_food","nutrition.diary_entry","nutrition.deleted_entry","nutrition.food","nutrition.personal_goal","workout.set_log","workout.deleted_set","wellness.daily_log","identity.fitness_preferences");
+    private static final List<String> PURGE=List.of("nutrition.photo_quota_user","nutrition.meal_template_item","nutrition.meal_template","nutrition.favorite_food","nutrition.diary_entry","nutrition.deleted_entry","nutrition.food","nutrition.personal_goal","workout.set_log","workout.deleted_set","wellness.daily_log","identity.fitness_preferences");
     @GetMapping("/export") @Transactional
     public ResponseEntity<Map<String,Object>> export(@AuthenticationPrincipal Jwt jwt){
         var account=lock(jwt);

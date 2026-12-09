@@ -37,6 +37,6 @@ class IndianPhotoTest {
         var cleaned=MealPhotoClient.sanitize(out.toByteArray());var decoded=ImageIO.read(new java.io.ByteArrayInputStream(cleaned));
         assertEquals(1024,decoded.getWidth());assertEquals(512,decoded.getHeight());
         assertThrows(ResponseStatusException.class,()->MealPhotoClient.sanitize(new byte[]{1,2,3}));
-        assertThrows(ResponseStatusException.class,()->new MealPhotoClient(json,false,"","gemini-3.1-flash-lite").scan(out.toByteArray()));
+        assertThrows(ResponseStatusException.class,()->new MealPhotoClient(json,false,"","gemini-3.1-flash-lite").scan(out.toByteArray(),()->fail("Disabled scanner must not reserve quota")));
     }
 }
