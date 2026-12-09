@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'account_session.dart';
 import 'design.dart';
 import 'nutrition_api.dart';
+import 'meal_template_review.dart';
 
 String _number(double value) =>
     value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
@@ -414,6 +415,252 @@ class NutritionScreenState extends State<NutritionScreen> {
       ).showSnackBar(const SnackBar(content: Text('Meal template saved.')));
   }
 
+  Future<void> _manageMeals() async {
+    while (mounted && _enabled) {
+      List<MealTemplate>? templates;
+      await _run(() async {
+        templates = await _api.templates();
+      });
+      if (!mounted || templates == null || !_enabled) return;
+      final available = templates!;
+      final action = await showDialog<({String action, MealTemplate? template})>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('My meals'),
+          content: SizedBox(
+            width: 360,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () =>
+                        Navigator.pop(c, (action: 'create', template: null)),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Create saved meal'),
+                  ),
+                  const SizedBox(height: 12),
+                  if (available.isEmpty)
+                    const Notice(
+                      'No saved meals yet. Create one without logging calories, or save a meal from your diary.',
+                    ),
+                  for (final t in available) ...[
+                    ListTile(
+                      title: Text(t.name),
+                      subtitle: Text(
+                        '${t.items.length} foods · ${_number(t.items.fold<double>(0, (sum, i) => sum + i.grams))} g',
+                      ),
+                      onTap: () =>
+                          Navigator.pop(c, (action: 'log', template: t)),
+                      trailing: PopupMenuButton<String>(
+                        tooltip: 'Manage ${t.name}',
+                        onSelected: (action) =>
+                            Navigator.pop(c, (action: action, template: t)),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'log',
+                            child: Text('Review and log'),
+                          ),
+                          PopupMenuItem(
+                            value: 'copy',
+                            child: Text('Create editable copy'),
+                          ),
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: Text('Delete template'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || action == null || !_enabled) return;
+      switch (action.action) {
+        case 'create':
+          await _createTemplate();
+          break;
+        case 'copy':
+          await _copyTemplate(action.template!);
+          break;
+        case 'remove':
+          await _removeTemplate(action.template!);
+          break;
+        case 'log':
+          await _logTemplate(action.template!, 'LUNCH');
+          return;
+        default:
+          return;
+      }
+      // A write with an uncertain outcome must be resolved in the diary first.
+      if (!mounted || !_enabled || _error.isNotEmpty) return;
+    }
+  }
+
+  Future<void> _createTemplate() async {
+    final draft = <MealTemplateItem>[];
+    while (mounted && _enabled && draft.length < 20) {
+      final picked = await showDialog<_FoodSelection>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _FoodPicker(api: _api),
+      );
+      if (!mounted || !_enabled) return;
+      if (picked?.failure != null) {
+        await _run(() async {
+          throw picked!.failure!;
+        });
+        return;
+      }
+      if (picked?.food != null) {
+        final food = picked!.food!;
+        final portion = await showDialog<_Portion>(
+          context: context,
+          builder: (_) => _PortionDialog(
+            name: food.name,
+            meal: 'LUNCH',
+            food: food,
+            initialGrams: picked.servingGrams ?? 100,
+            templateMode: true,
+          ),
+        );
+        if (!mounted || !_enabled) return;
+        if (portion != null)
+          draft.add(
+            MealTemplateItem.fromJson({
+              'foodId': food.id,
+              'foodName': food.name,
+              'grams': portion.grams,
+            }),
+          );
+      }
+      if (draft.isEmpty) return;
+      final action = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Build saved meal'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final item in draft)
+                  ListTile(
+                    title: Text(item.foodName),
+                    subtitle: Text('${_number(item.grams)} g'),
+                  ),
+                const Notice(
+                  'This creates a reusable template, not a diary entry.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, 'cancel'),
+              child: const Text('Cancel'),
+            ),
+            if (draft.length < 20)
+              TextButton(
+                onPressed: () => Navigator.pop(c, 'more'),
+                child: const Text('Add another'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, 'save'),
+              child: const Text('Review & save'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || action == null || action == 'cancel') return;
+      if (action == 'save') {
+        await _saveDraft(draft);
+        return;
+      }
+    }
+  }
+
+  Future<void> _copyTemplate(MealTemplate t) =>
+      _saveDraft(t.items, name: '${t.name} copy');
+
+  Future<void> _saveDraft(
+    List<MealTemplateItem> items, {
+    String name = '',
+  }) async {
+    final input = await showDialog<TemplateReview>(
+      context: context,
+      builder: (_) => TemplateReviewDialog(
+        items: items,
+        date: diaryDate(_date),
+        initialMeal: 'LUNCH',
+        saveTemplate: true,
+        initialName: name,
+      ),
+    );
+    if (!mounted || input == null || !_enabled) return;
+    final id = newNutritionId();
+    final body = [
+      for (var i = 0; i < items.length; i++)
+        <String, Object?>{'foodId': items[i].foodId, 'grams': input.grams[i]},
+    ];
+    await _write(() => _api.saveTemplate(id, input.name, body));
+    if (mounted && _enabled && _error.isEmpty)
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Saved to My meals.')));
+  }
+
+  Future<void> _removeTemplate(MealTemplate t) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Remove saved meal?'),
+        content: Text(
+          '${t.name} will be removed from saved meals. Your diary will not change.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && yes == true && _enabled)
+      await _write(() => _api.deleteTemplate(t.id));
+  }
+
+  Future<void> _logTemplate(MealTemplate t, String meal) async {
+    final date = diaryDate(_date);
+    final input = await showDialog<TemplateReview>(
+      context: context,
+      builder: (_) => TemplateReviewDialog(
+        items: t.items,
+        date: date,
+        initialMeal: meal,
+        initialName: t.name,
+      ),
+    );
+    if (!mounted || input == null || !_enabled) return;
+    final rows = templateLogRows(t.items, input.grams, date, input.meal);
+    await _write(() => _api.batch(rows));
+  }
+
   Future<void> _useTemplate(String meal) async {
     if (!_enabled) return;
     List<MealTemplate>? templates;
@@ -462,77 +709,10 @@ class NutritionScreenState extends State<NutritionScreen> {
     if (!mounted || action == null) return;
     final t = action.template;
     if (action.remove) {
-      final yes = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('Remove saved meal?'),
-          content: Text(
-            '${t.name} will be removed from saved meals. Your diary will not change.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Remove'),
-            ),
-          ],
-        ),
-      );
-      if (mounted && yes == true) await _write(() => _api.deleteTemplate(t.id));
+      await _removeTemplate(t);
       return;
     }
-    final date = diaryDate(_date);
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Log ${t.name}?'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('$date · ${mealNames[meal]}'),
-              for (final item in t.items)
-                ListTile(
-                  title: Text(item.foodName),
-                  subtitle: Text('${_number(item.grams)} g'),
-                ),
-              const Notice(
-                'These saved portions will be logged together. You can edit entries after logging.',
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Log meal'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || yes != true) return;
-    final rows = t.items
-        .map(
-          (item) => <String, Object?>{
-            'id': newNutritionId(),
-            'entry': {
-              'foodId': item.foodId,
-              'date': date,
-              'meal': meal,
-              'grams': item.grams,
-              'expectedVersion': null,
-            },
-          },
-        )
-        .toList();
-    await _write(() => _api.batch(rows));
+    await _logTemplate(t, meal);
   }
 
   Future<void> _createFood() async {
@@ -624,6 +804,11 @@ class NutritionScreenState extends State<NutritionScreen> {
             'Fuel your day',
             subtitle: 'Your private food diary · saved to your account',
           ),
+        FilledButton.icon(
+          onPressed: _enabled ? _manageMeals : null,
+          icon: const Icon(Icons.bookmark_outline),
+          label: const Text('My meals'),
+        ),
         Panel(
           child: Column(
             children: [
@@ -1464,11 +1649,12 @@ class _PortionDialog extends StatefulWidget {
     this.initialGrams = 100,
     this.food,
     this.requireExplicitGrams = false,
+    this.templateMode = false,
   });
   final String name, meal;
   final double initialGrams;
   final PersonalFood? food;
-  final bool requireExplicitGrams;
+  final bool requireExplicitGrams, templateMode;
   @override
   State<_PortionDialog> createState() => _PortionDialogState();
 }
@@ -1501,17 +1687,18 @@ class _PortionDialogState extends State<_PortionDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final m in mealNames.entries)
-                    ChoiceChip(
-                      label: Text(m.value),
-                      selected: meal == m.key,
-                      onSelected: (_) => setState(() => meal = m.key),
-                    ),
-                ],
-              ),
+              if (!widget.templateMode)
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final m in mealNames.entries)
+                      ChoiceChip(
+                        label: Text(m.value),
+                        selected: meal == m.key,
+                        onSelected: (_) => setState(() => meal = m.key),
+                      ),
+                  ],
+                ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: grams,
@@ -1557,7 +1744,7 @@ class _PortionDialogState extends State<_PortionDialog> {
             if (keyForm.currentState!.validate())
               Navigator.pop(context, _Portion(meal, value!));
           },
-          child: const Text('Save entry'),
+          child: Text(widget.templateMode ? 'Use portion' : 'Save entry'),
         ),
       ],
     );

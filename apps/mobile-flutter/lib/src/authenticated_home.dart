@@ -10,6 +10,7 @@ import 'wellness_api.dart';
 import 'wellness_panel.dart';
 import 'device_activity.dart';
 import 'privacy_screen.dart';
+import 'reminder_screen.dart';
 
 bool canEnterFitnessHome({
   required bool loaded,
@@ -497,6 +498,20 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
         onPressed: _locked ? null : _openPrivacy,
         icon: const Icon(Icons.privacy_tip_outlined),
         label: const Text('Privacy & data'),
+      ),
+      OutlinedButton.icon(
+        onPressed: _locked
+            ? null
+            : () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => ReminderScreen(
+                    zone: widget.timeZone,
+                    preferredDays: widget.days,
+                  ),
+                ),
+              ),
+        icon: const Icon(Icons.notifications_outlined),
+        label: const Text('Reminders'),
       ),
       OutlinedButton(
         onPressed: _locked ? null : _signOut,
