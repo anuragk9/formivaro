@@ -145,6 +145,26 @@ class NutritionDay {
   final int goalVersion;
 }
 
+class MealTemplateItem {
+  MealTemplateItem.fromJson(Map<String, dynamic> j)
+    : foodId = j['foodId'] as String,
+      foodName = j['foodName'] as String,
+      grams = (j['grams'] as num).toDouble();
+  final String foodId, foodName;
+  final double grams;
+}
+
+class MealTemplate {
+  MealTemplate.fromJson(Map<String, dynamic> j)
+    : id = j['id'] as String,
+      name = j['name'] as String,
+      items = (j['items'] as List)
+          .map((e) => MealTemplateItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+  final String id, name;
+  final List<MealTemplateItem> items;
+}
+
 class NutritionFailure implements Exception {
   const NutritionFailure(this.message, {this.status});
   final String message;
@@ -351,6 +371,26 @@ class NutritionApi {
         'Invalid photo recognition response. No meal was logged.',
       );
     }
+  }
+
+  Future<List<MealTemplate>> templates() async =>
+      (await _request('GET', '/templates') as List)
+          .map((e) => MealTemplate.fromJson(e as Map<String, dynamic>))
+          .toList();
+  Future<void> saveTemplate(
+    String id,
+    String name,
+    List<Map<String, Object?>> items,
+  ) async {
+    await _request(
+      'PUT',
+      '/templates/$id',
+      data: {'name': name, 'items': items},
+    );
+  }
+
+  Future<void> deleteTemplate(String id) async {
+    await _request('DELETE', '/templates/$id');
   }
 
   Future<PersonalFood> createFood(String id, Map<String, Object?> data) async =>

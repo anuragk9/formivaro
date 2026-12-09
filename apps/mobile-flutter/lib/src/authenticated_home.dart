@@ -9,6 +9,7 @@ import 'workout_screen.dart';
 import 'wellness_api.dart';
 import 'wellness_panel.dart';
 import 'device_activity.dart';
+import 'privacy_screen.dart';
 
 bool canEnterFitnessHome({
   required bool loaded,
@@ -261,6 +262,26 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
 
   void _openDiary() => _selectTab(1);
 
+  Future<void> _openPrivacy() async {
+    if (_locked) return;
+    setState(() => _opening = true);
+    try {
+      final deleted = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => PrivacyScreen(session: widget.session),
+        ),
+      );
+      if (deleted != null && mounted)
+        await widget.accessLost(
+          deleted == 'UNKNOWN'
+              ? 'Deletion result unknown. Contact the operator to check status.'
+              : 'Fitness data deleted. Account identity cleanup is pending.',
+        );
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
   Future<void> _signOut() async {
     if (_locked) return;
     setState(() {
@@ -472,6 +493,11 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
             ],
           ),
         ),
+      OutlinedButton.icon(
+        onPressed: _locked ? null : _openPrivacy,
+        icon: const Icon(Icons.privacy_tip_outlined),
+        label: const Text('Privacy & data'),
+      ),
       OutlinedButton(
         onPressed: _locked ? null : _signOut,
         child: const Text('Sign out'),

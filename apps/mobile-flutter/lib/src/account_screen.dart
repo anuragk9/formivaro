@@ -6,6 +6,7 @@ import 'design.dart';
 import 'account_session.dart';
 import 'nutrition_screen.dart';
 import 'authenticated_home.dart';
+import 'privacy_screen.dart';
 
 /// Development account screen with opt-in native secure session storage.
 class AccountScreen extends StatefulWidget {
@@ -222,6 +223,20 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
+  Future<void> openPrivacy() async {
+    if (busy || !loaded) return;
+    final result = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => PrivacyScreen(session: session)),
+    );
+    if (mounted && result != null) {
+      await accessLost(
+        result == 'UNKNOWN'
+            ? 'Deletion result unknown. Contact the operator to check status.'
+            : 'Fitness data deleted. Account identity cleanup is pending.',
+      );
+    }
+  }
+
   Future<void> save() async {
     if (busy || !loaded || !attested || days.isEmpty) return;
     setState(() {
@@ -428,6 +443,11 @@ class _AccountScreenState extends State<AccountScreen> {
                   onPressed: busy || !homeAllowed ? null : openNutrition,
                   icon: const Icon(Icons.restaurant_outlined),
                   label: const Text('Open nutrition diary'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : openPrivacy,
+                  icon: const Icon(Icons.privacy_tip_outlined),
+                  label: const Text('Privacy & data'),
                 ),
                 if (!verified)
                   const Notice(
