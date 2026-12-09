@@ -28,8 +28,10 @@ public class WorkoutController {
         access.requireVerifiedAdult(jwt);return WorkoutPlan.CATALOGUE;
     }
     @GetMapping("/plan") @Transactional
-    public WorkoutPlan.Plan plan(@AuthenticationPrincipal Jwt jwt) {
-        return WorkoutPlan.generate(access.workoutPreferences(access.requireVerifiedAdult(jwt)));
+    public WorkoutPlan.Plan plan(@AuthenticationPrincipal Jwt jwt,@RequestParam(defaultValue="FULL_BODY") String split) {
+        var preferences=access.workoutPreferences(access.requireVerifiedAdult(jwt));
+        if(!Set.of("FULL_BODY","UPPER_LOWER","PUSH_PULL_LEGS").contains(split)) throw error(HttpStatus.BAD_REQUEST,"Unknown workout split");
+        return WorkoutPlan.generate(preferences,split);
     }
     private List<SetLog> read(UUID owner,UUID id) {
         return jdbc.query("select id,exercise_id,exercise_name,log_date,reps,weight_kg from workout.set_log where user_id=? and id=?", (r,n)->new SetLog(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getObject(4,LocalDate.class),r.getInt(5),r.getBigDecimal(6)),owner,id);

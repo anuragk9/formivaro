@@ -55,8 +55,13 @@ class WorkoutApi {
     }, status: res.statusCode);
   }
 
-  Future<Map<String, dynamic>> plan() async =>
-      await request('GET', '/plan') as Map<String, dynamic>;
+  Future<Map<String, dynamic>> plan({String split = 'FULL_BODY'}) async =>
+      await request(
+            'GET',
+            '/plan',
+            query: split == 'FULL_BODY' ? null : {'split': split},
+          )
+          as Map<String, dynamic>;
   Future<List<Map<String, dynamic>>> exercises() async =>
       (await request('GET', '/exercises') as List).cast<Map<String, dynamic>>();
   Future<Map<String, dynamic>> history({int days = 7, String? end}) async =>

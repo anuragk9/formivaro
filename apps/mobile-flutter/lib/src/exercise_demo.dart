@@ -147,7 +147,7 @@ class _ExerciseDemoState extends State<ExerciseDemo>
                   ),
                 ),
               )
-            else
+            else if (animatedExercises.contains(widget.id))
               SizedBox(
                 width: 280,
                 height: 200,
@@ -173,8 +173,13 @@ class _ExerciseDemoState extends State<ExerciseDemo>
                     );
                   },
                 ),
+              )
+            else
+              const Text(
+                'Movement media not installed. See target muscles and written instructions below.',
               ),
-            if (!reduced)
+            if (!reduced &&
+                (animatedExercises.contains(widget.id) || _mediaAsset != null))
               OutlinedButton.icon(
                 onPressed: _toggle,
                 icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
@@ -182,14 +187,12 @@ class _ExerciseDemoState extends State<ExerciseDemo>
                   _playing ? 'Pause demonstration' : 'Play demonstration',
                 ),
               ),
-            if (reduced)
+            if (reduced && animatedExercises.contains(widget.id))
               const Text('Reduced motion: static starting position.'),
             if (_mediaCredit != null)
               Text(_mediaCredit!, style: Theme.of(context).textTheme.bodySmall),
             if (_mediaAsset != null && !_playing && !reduced)
-              const Text(
-                'Play to view the bundled animation; paused view shows the movement sketch.',
-              ),
+              const Text('Play to view the bundled animation.'),
             const Divider(),
             ExerciseMuscles(id: widget.id),
             const Divider(),

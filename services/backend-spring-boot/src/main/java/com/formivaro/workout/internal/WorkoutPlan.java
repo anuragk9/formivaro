@@ -45,13 +45,39 @@ final class WorkoutPlan {
         new Exercise("dumbbell-shrug","Dumbbell Shrugs","Shoulders","Dumbbells","Raise shoulders straight upward while holding light dumbbells, then lower slowly without rolling the shoulders."),
         new Exercise("standing-calf-machine","Standing Calf Raise Machine","Calves","Calf raise machine","Adjust the machine pads and use stable support. Raise heels smoothly and lower within a comfortable range."),
         new Exercise("cable-face-pull","Cable Face Pull","Shoulders","Cable machine","Set a rope around face height. Pull toward the face with controlled elbows and return slowly without arching the back."),
-        new Exercise("ab-crunch","Abdominal Crunch","Abs","None","Lie with knees bent. Gently curl the upper torso a short distance without pulling the neck; lower slowly."));
+        new Exercise("ab-crunch","Abdominal Crunch","Abs","None","Lie with knees bent. Gently curl the upper torso a short distance without pulling the neck; lower slowly."),
+        new Exercise("flat-dumbbell-bench","Flat Dumbbell Bench Press","Chest","Dumbbells and bench","Use a stable bench and light dumbbells. Lower beside the chest within a comfortable range and press smoothly."),
+        new Exercise("incline-barbell-press","Incline Barbell Bench Press","Chest","Barbell and incline bench","Use rack safeties and a spotter. Lower a light bar toward the upper chest, then press under control."),
+        new Exercise("cable-crossover","Cable Crossover / Cable Fly","Chest","Cable machine","Stand stable with soft elbows. Bring the handles together in a comfortable arc; return slowly."),
+        new Exercise("dumbbell-fly","Flat Dumbbell Fly","Chest","Dumbbells and bench","Use light weights and soft elbows. Open arms only within a comfortable range and return without stretching too far."),
+        new Exercise("reverse-pec-deck","Reverse Pec Deck / Rear Delt Fly","Shoulders","Pec deck machine","Face the pad and adjust handles. Open arms outward without shrugging, then return slowly."),
+        new Exercise("straight-arm-pulldown","Straight Arm Cable Pulldown","Back","Cable machine","With soft elbows and a stable stance, draw the handle toward the thighs without bending the back."),
+        new Exercise("chest-supported-row","Chest Supported Machine Row","Back","Row machine","Adjust chest pad and handles. Pull toward the torso while staying supported; return smoothly."),
+        new Exercise("one-arm-cable-row","Single Arm Cable Row","Back","Cable machine","Keep torso stable. Pull one handle toward your side and return slowly. Alternate sides."),
+        new Exercise("front-raise","Dumbbell Front Raise","Shoulders","Dumbbells","Lift light dumbbells forward to a comfortable height, without swinging or arching."),
+        new Exercise("machine-shoulder-press","Machine Shoulder Press","Shoulders","Shoulder press machine","Adjust the seat. Press handles upward within a comfortable range and lower under control."),
+        new Exercise("cable-lateral-raise","Cable Side Raise","Shoulders","Cable machine","Use a low pulley and light load. Raise the arm sideways comfortably without leaning or shrugging."),
+        new Exercise("preacher-curl","Preacher Curl Machine","Biceps","Preacher curl machine","Adjust the seat and support upper arms. Curl smoothly without forcing elbow extension."),
+        new Exercise("incline-curl","Incline Dumbbell Curl","Biceps","Dumbbells and incline bench","Sit supported. Curl without moving upper arms, and lower within a comfortable range."),
+        new Exercise("cable-curl","Cable Biceps Curl","Biceps","Cable machine","Keep elbows near sides. Curl the handle smoothly without rocking."),
+        new Exercise("rope-pushdown","Rope Triceps Pushdown","Triceps","Cable machine","Keep elbows near sides. Push rope down by straightening elbows; return slowly."),
+        new Exercise("overhead-rope-extension","Overhead Cable Triceps Extension","Triceps","Cable machine","Stand stable with a light load. Extend elbows comfortably while keeping the torso steady."),
+        new Exercise("hack-squat","Hack Squat Machine","Legs","Hack squat machine","Adjust safeties and foot placement. Lower only to a comfortable depth, then press smoothly."),
+        new Exercise("lying-leg-curl","Lying Leg Curl Machine","Legs","Leg curl machine","Align knees with the pivot and adjust the pad. Curl heels toward hips and lower slowly."),
+        new Exercise("seated-calf-raise","Seated Calf Raise Machine","Calves","Calf raise machine","Adjust the thigh pad and safety lever. Raise heels and lower within a comfortable range."),
+        new Exercise("dumbbell-step-up","Dumbbell Step Up","Legs","Dumbbells and stable step","Use a low stable step and light weights. Step up under control and step down slowly; alternate sides."),
+        new Exercise("hip-thrust-machine","Hip Thrust Machine","Hips","Hip thrust machine","Adjust the pad and feet. Extend hips without arching the lower back and return smoothly."),
+        new Exercise("cable-crunch","Cable Crunch","Abs","Cable machine","Use light resistance and a comfortable kneeling position. Curl the torso gently without pulling the neck."),
+        new Exercise("reverse-crunch","Reverse Crunch","Abs","None","Lie on your back with knees bent. Gently curl pelvis toward ribs without swinging; lower slowly."),
+        new Exercise("push-up","Push Up","Chest","None","Keep body aligned. Lower only as far as comfortable, then press up. Use an easier wall variation if needed."));
     static Exercise find(String id) { return CATALOGUE.stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow(); }
     static boolean supportsExternalLoad(Exercise e) {
         return e.equipment().contains("Dumbbell") || e.equipment().contains("Barbell")
             || e.equipment().toLowerCase(Locale.ROOT).contains("machine");
     }
-    static Plan generate(Preferences p) {
+    static Plan generate(Preferences p) { return generate(p,"FULL_BODY"); }
+    static Plan generate(Preferences p,String requested) {
+        if(!Set.of("FULL_BODY","UPPER_LOWER","PUSH_PULL_LEGS").contains(requested)) throw new IllegalArgumentException("Unknown workout split");
         // Choose maximum non-adjacent subset of preferred days, including Sun/Mon.
         int chosen=0;
         if (!p.goal().equals("Mobility")) for(int mask=1;mask<128;mask++) {
@@ -62,17 +88,31 @@ final class WorkoutPlan {
         String[] strength=gym ? new String[]{"leg-press","chest-press-machine","lat-pulldown","bridge","calf-raise"}
             : new String[]{"chair-squat","wall-pushup","prone-w","bridge","bird-dog"};
         int sets=p.experience().equals("Beginner")||p.minutes()==15 ? 1 : 2;
-        int count=Math.min(strength.length,p.minutes()==15?3:5);
+        int sessions=Integer.bitCount(chosen);
+        String split=gym && !p.experience().equals("Beginner") && sessions>=2 && p.minutes()>=30 ? requested : "FULL_BODY";
+        if(split.equals("PUSH_PULL_LEGS") && sessions<3) split="FULL_BODY";
+        int session=0;
         int reps=p.goal().equals("Improve endurance")?12:8;
         List<Day> days=new ArrayList<>();
         for(int i=0;i<7;i++) {
             if ((p.days() & (1<<i))==0) days.add(new Day(i,"REST",0,List.of(),"Rest or comfortable everyday movement."));
-            else if ((chosen & (1<<i))!=0) {
+            else if ((chosen & (1<<i))!=0 && !(split.equals("UPPER_LOWER") && session>=2)) {
+                String focus="Full body";
+                String[] ids=strength;
+                if(split.equals("UPPER_LOWER")) {
+                    boolean upper=session%2==0; focus=upper?"Upper body":"Lower body";
+                    ids=upper?new String[]{"chest-press-machine","lat-pulldown","seated-cable-row","machine-shoulder-press","cable-curl"}:new String[]{"leg-press","leg-curl","leg-extension","hip-thrust-machine","seated-calf-raise"};
+                } else if(split.equals("PUSH_PULL_LEGS")) {
+                    focus=switch(session){case 0->"Push";case 1->"Pull";default->"Legs";};
+                    ids=switch(session){case 0->new String[]{"chest-press-machine","incline-dumbbell-press","machine-shoulder-press","lateral-raise","rope-pushdown"};case 1->new String[]{"lat-pulldown","chest-supported-row","seated-cable-row","reverse-pec-deck","cable-curl"};default->new String[]{"leg-press","leg-curl","leg-extension","hip-thrust-machine","seated-calf-raise"};};
+                }
+                session++;
+                int count=Math.min(ids.length,p.minutes()==15?3:5);
                 List<Prescription> exercises=new ArrayList<>();
-                for(int j=0;j<count;j++) exercises.add(new Prescription(find(strength[j]),sets,reps,90));
-                days.add(new Day(i,"STRENGTH",p.minutes(),List.copyOf(exercises),"Warm up gently. Use easy effort and stop before fatigue compromises form. Rest longer or skip any exercise as needed."));
+                for(int j=0;j<count;j++) exercises.add(new Prescription(find(ids[j]),sets,reps,90));
+                days.add(new Day(i,"STRENGTH",p.minutes(),List.copyOf(exercises),focus+" · Warm up gently. Use easy effort and stop before fatigue compromises form. Rest longer or skip any exercise as needed."));
             } else days.add(new Day(i,"RECOVERY",p.minutes(),List.of(new Prescription(find("heel-slide"),1,6,30),new Prescription(find("shoulder-roll"),1,6,30)),"Optional gentle movement or a comfortable walk. Rest instead if needed."));
         }
-        return new Plan(p.goal(),p.experience(),p.equipment(),List.copyOf(days),"Starter template, not a clinical or trainer-reviewed prescription. Available minutes are a ceiling, not a required duration. Start easy. Stop for pain, dizziness or unusual breathlessness; seek appropriate care. Check suitability with a professional if you have injuries or health limitations. Home equipment is not specified, so home plans use bodyweight and stable support only.");
+        return new Plan(p.goal(),p.experience(),p.equipment(),List.copyOf(days),"Selected programme: "+split+". "+(split.equals(requested)?"":"Requested split needs gym access, sufficient non-adjacent days, 30+ minutes and non-beginner experience. Full body used instead. ")+"Starter template, not a clinical or trainer-reviewed prescription. Available minutes are a ceiling, not a required duration. Start easy. Stop for pain, dizziness or unusual breathlessness; seek appropriate care. Check suitability with a professional if you have injuries or health limitations. Home equipment is not specified, so home plans use bodyweight and stable support only.");
     }
 }
