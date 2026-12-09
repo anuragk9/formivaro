@@ -774,6 +774,8 @@ class _FoodPickerState extends State<_FoodPicker> {
   final query = TextEditingController();
   List<PersonalFood> foods = [];
   Set<String> favoriteIds = {};
+  Map<String, String> externalFavorites = {};
+  bool externalStarsLoaded = false;
   List<PublicFoodHit> publicFoods = [];
   List<IndianFoodHit> indianFoods = [];
   bool busy = false, more = false, searched = false;
@@ -841,9 +843,18 @@ class _FoodPickerState extends State<_FoodPicker> {
         page = 1;
         activeQuery = query.text.trim();
       }
+      externalStarsLoaded = false;
       searched = true;
     });
     try {
+      if (mode == 1 || mode == 2) {
+        final stars = await widget.api.favoriteSources();
+        if (!mounted) return;
+        setState(() {
+          externalFavorites = stars;
+          externalStarsLoaded = true;
+        });
+      }
       if (mode == 1) {
         final requestedPage = next ? page + 1 : 1;
         final result = await widget.api.searchIndian(
@@ -913,6 +924,71 @@ class _FoodPickerState extends State<_FoodPicker> {
       if (mounted) setState(() => busy = false);
     }
     if (mounted) await search();
+  }
+
+  // Import only when starring a new external food. Never open a portion
+  // dialog or write a diary entry from the star button.
+  Future<void> toggleExternal(
+    String key,
+    Future<PersonalFood> Function() importer,
+  ) async {
+    if (busy || !externalStarsLoaded) return;
+    final existing = externalFavorites[key];
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final id = existing ?? (await importer()).id;
+      await widget.api.setFavorite(id, existing == null);
+      if (!mounted) return;
+      setState(() {
+        if (existing == null) {
+          externalFavorites[key] = id;
+        } else {
+          externalFavorites.remove(key);
+        }
+      });
+    } on NutritionFailure catch (e) {
+      if (mounted) setState(() => externalStarsLoaded = false);
+      handleFailure(e);
+    } on AccountFailure catch (e) {
+      handleFailure(e);
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          externalStarsLoaded = false;
+          error = 'Could not change favourite. Refresh and check.';
+        });
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget externalStar(String key, Future<PersonalFood> Function() importer) {
+    final selected = externalFavorites.containsKey(key);
+    return IconButton(
+      tooltip: !externalStarsLoaded
+          ? 'Refresh favourites'
+          : selected
+          ? 'Remove favourite'
+          : 'Add favourite',
+      icon: Icon(
+        !externalStarsLoaded
+            ? Icons.star_border
+            : selected
+            ? Icons.star
+            : Icons.star_border,
+        color: externalStarsLoaded && selected
+            ? Theme.of(context).colorScheme.primary
+            : null,
+      ),
+      onPressed: busy
+          ? null
+          : !externalStarsLoaded
+          ? () => search()
+          : () => toggleExternal(key, importer),
+    );
   }
 
   Future<void> importIndian(IndianFoodHit hit) async {
@@ -1041,6 +1117,10 @@ class _FoodPickerState extends State<_FoodPicker> {
                         subtitle: Text(
                           '${_number(hit.kcal)} kcal / 100 g · ${hit.serving}',
                         ),
+                        trailing: externalStar(
+                          'indian:${hit.id}',
+                          () => widget.api.importIndian(hit.id),
+                        ),
                         onTap: busy ? null : () => importIndian(hit),
                       ),
                   ] else if (mode == 2) ...[
@@ -1058,6 +1138,10 @@ class _FoodPickerState extends State<_FoodPicker> {
                       ListTile(
                         title: Text(hit.name),
                         subtitle: Text('USDA · ${hit.dataType}'),
+                        trailing: externalStar(
+                          'usda:${hit.fdcId}',
+                          () => widget.api.importPublic(hit.fdcId),
+                        ),
                         onTap: busy ? null : () => importFood(hit),
                       ),
                   ] else ...[

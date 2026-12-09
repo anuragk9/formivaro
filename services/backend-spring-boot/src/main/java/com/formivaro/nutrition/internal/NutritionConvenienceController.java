@@ -25,6 +25,18 @@ public class NutritionConvenienceController {
         var owner=access.requireVerifiedAdult(jwt).id();
         return jdbc.query("select food_id from nutrition.favorite_food where user_id=? order by food_id",(r,n)->r.getObject(1,UUID.class),owner);
     }
+    public record FavoriteSource(UUID foodId, Long fdcId, String indianId) {}
+    @GetMapping("/favorite-sources") @Transactional
+    public List<FavoriteSource> favoriteSources(@AuthenticationPrincipal Jwt jwt) {
+        var owner=access.requireVerifiedAdult(jwt).id();
+        return jdbc.query("""
+            select f.id,f.fdc_id,f.indian_id
+            from nutrition.favorite_food v join nutrition.food f
+              on f.user_id=v.user_id and f.id=v.food_id
+            where v.user_id=? and (f.fdc_id is not null or f.indian_id is not null)
+            order by f.id
+            """,(r,n)->new FavoriteSource(r.getObject(1,UUID.class),r.getObject(2,Long.class),r.getString(3)),owner);
+    }
     @GetMapping("/favorite-foods") @Transactional
     public List<NutritionService.Food> favoriteFoods(@AuthenticationPrincipal Jwt jwt,@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="0") int offset) {
         var owner=access.requireVerifiedAdult(jwt).id();

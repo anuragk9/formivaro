@@ -6,7 +6,19 @@ const animatedExercises = {
   'chair-squat',
   'wall-pushup',
   'bridge',
+  'bird-dog',
+  'calf-raise',
+  'prone-w',
+  'dumbbell-row',
+  'goblet-squat',
+  'dumbbell-press',
   'dumbbell-curl',
+  'heel-slide',
+  'shoulder-roll',
+  'seated-knee-extension',
+  'wall-slide',
+  'standing-march',
+  'seated-ankle-pump',
 };
 
 class ExerciseDemo extends StatefulWidget {
@@ -72,7 +84,9 @@ class _ExerciseDemoState extends State<ExerciseDemo>
                 builder: (_, child) => CustomPaint(
                   painter: _MotionPainter(
                     widget.id,
-                    (1 - math.cos(_animation.value * 2 * math.pi)) / 2,
+                    reduced
+                        ? 0
+                        : (1 - math.cos(_animation.value * 2 * math.pi)) / 2,
                     scheme.primary,
                     scheme.onSurfaceVariant,
                   ),
@@ -170,7 +184,7 @@ class _MotionPainter extends CustomPainter {
       line(hip, knee, limb);
       line(knee, foot);
       line(shoulder, const Offset(91, 164));
-    } else {
+    } else if (id == 'dumbbell-curl') {
       const shoulder = Offset(111, 49),
           hip = Offset(111, 109),
           elbow = Offset(121, 86);
@@ -187,6 +201,180 @@ class _MotionPainter extends CustomPainter {
       line(shoulder, elbow);
       line(elbow, hand, limb);
       line(hand + const Offset(-9, 0), hand + const Offset(9, 0), limb);
+    } else if (id == 'bird-dog') {
+      // Side view: one arm and the opposite leg extend from quadruped.
+      const shoulder = Offset(149, 97),
+          hip = Offset(87, 97),
+          supportHand = Offset(155, 166),
+          supportKnee = Offset(87, 165);
+      final hand = Offset(149 + 67 * t, 166 - 69 * t),
+          knee = Offset(87 - 31 * t, 165 - 68 * t),
+          foot = Offset(50 - 30 * t, 165 - 68 * t);
+      head(const Offset(171, 84));
+      line(shoulder, hip);
+      line(shoulder, supportHand);
+      line(hip, supportKnee);
+      line(supportKnee, const Offset(53, 165));
+      line(shoulder, hand, limb);
+      line(hip, knee, limb);
+      line(knee, foot, limb);
+    } else if (id == 'calf-raise') {
+      line(const Offset(195, 22), const Offset(195, 168), support);
+      final shoulder = Offset(120, 48 - 9 * t),
+          hip = Offset(120, 106 - 9 * t),
+          ankle = Offset(121, 160 - 9 * t);
+      head(shoulder + const Offset(0, -18));
+      line(shoulder, hip);
+      line(hip, ankle);
+      line(shoulder, const Offset(191, 66));
+      line(ankle, const Offset(140, 166), limb);
+      line(ankle + const Offset(-7, 2), ankle, limb);
+    } else if (id == 'prone-w') {
+      // Oblique overhead schematic; short lift is shown with shadow offset.
+      const shoulder = Offset(120, 76), hip = Offset(120, 124);
+      head(const Offset(120, 54));
+      line(shoulder, hip);
+      line(hip, const Offset(105, 161));
+      line(hip, const Offset(135, 161));
+      for (final side in [-1.0, 1.0]) {
+        final elbow = Offset(120 + side * 38, 98 - 8 * t),
+            hand = Offset(120 + side * 57, 72 - 8 * t);
+        line(Offset(120 + side * 9, 77), elbow, limb);
+        line(elbow, hand, limb);
+        line(
+          elbow + Offset(0, 4 + 6 * t),
+          hand + Offset(0, 4 + 6 * t),
+          support,
+        );
+      }
+    } else if (id == 'dumbbell-row') {
+      line(const Offset(151, 111), const Offset(218, 111), support);
+      line(const Offset(160, 111), const Offset(160, 168), support);
+      line(const Offset(211, 111), const Offset(211, 168), support);
+      const hip = Offset(83, 100), shoulder = Offset(143, 63);
+      final elbow = Offset(141 - 44 * t, 106 - 42 * t),
+          hand = Offset(141 - 44 * t, 145 - 42 * t);
+      head(const Offset(162, 47));
+      line(hip, shoulder);
+      line(hip, const Offset(77, 136));
+      line(const Offset(77, 136), const Offset(72, 165));
+      line(hip, const Offset(108, 133));
+      line(const Offset(108, 133), const Offset(112, 165));
+      line(shoulder, const Offset(180, 111));
+      line(shoulder, elbow, limb);
+      line(elbow, hand, limb);
+      line(hand + const Offset(-10, 0), hand + const Offset(10, 0), limb);
+    } else if (id == 'goblet-squat') {
+      final hip = Offset(115 - 25 * t, 96 + 30 * t),
+          knee = Offset(118 + 26 * t, 132),
+          shoulder = hip + Offset(10 * t, -48);
+      final hand = shoulder + const Offset(22, 22);
+      head(shoulder + const Offset(0, -19));
+      line(shoulder, hip);
+      line(hip, knee, limb);
+      line(knee, const Offset(120, 164), limb);
+      line(const Offset(120, 164), const Offset(140, 165));
+      line(shoulder, shoulder + const Offset(7, 30));
+      line(shoulder + const Offset(7, 30), hand);
+      line(hand + const Offset(0, -10), hand + const Offset(0, 10), limb);
+    } else if (id == 'dumbbell-press') {
+      const shoulder = Offset(72, 151),
+          hip = Offset(132, 151),
+          knee = Offset(169, 111);
+      head(const Offset(51, 151));
+      line(shoulder, hip);
+      line(hip, knee);
+      line(knee, const Offset(194, 165));
+      final elbow = Offset(103 - 24 * t, 150 - 41 * t),
+          hand = elbow + const Offset(0, -31);
+      line(shoulder, elbow, limb);
+      line(elbow, hand, limb);
+      line(hand + const Offset(-10, 0), hand + const Offset(10, 0), limb);
+    } else if (id == 'heel-slide') {
+      const shoulder = Offset(61, 150), hip = Offset(116, 153);
+      final heel = Offset(216 - 47 * t, 165),
+          knee = Offset(166 - 12 * t, 158 - 47 * t);
+      head(const Offset(40, 150));
+      line(shoulder, hip);
+      line(shoulder, const Offset(94, 164));
+      line(hip, const Offset(213, 166), support);
+      line(hip, knee, limb);
+      line(knee, heel, limb);
+      line(heel, heel + const Offset(7, -8), limb);
+    } else if (id == 'shoulder-roll') {
+      // Front view of small shoulder circles; head and trunk remain still.
+      const center = Offset(120, 80), hip = Offset(120, 119);
+      final phase = t * 2 * math.pi;
+      head(const Offset(120, 37));
+      line(const Offset(120, 51), hip);
+      line(hip, const Offset(104, 165));
+      line(hip, const Offset(136, 165));
+      for (final side in [-1.0, 1.0]) {
+        final shoulder =
+            center +
+            Offset(side * (29 + 4 * math.cos(phase)), 4 * math.sin(phase));
+        final elbow = shoulder + Offset(side * 4, 30);
+        line(center, shoulder, limb);
+        line(shoulder, elbow);
+        line(elbow, elbow + const Offset(0, 25));
+      }
+    } else if (id == 'seated-knee-extension' || id == 'seated-ankle-pump') {
+      line(const Offset(54, 111), const Offset(133, 111), support);
+      line(const Offset(54, 64), const Offset(54, 168), support);
+      line(const Offset(128, 111), const Offset(128, 168), support);
+      const hip = Offset(91, 105),
+          shoulder = Offset(91, 51),
+          knee = Offset(135, 108);
+      head(const Offset(91, 30));
+      line(shoulder, hip);
+      line(shoulder, const Offset(117, 100));
+      line(hip, knee);
+      line(knee, const Offset(135, 163), support);
+      if (id == 'seated-knee-extension') {
+        final angle = t * math.pi / 2 * .88,
+            ankle = knee + Offset(55 * math.sin(angle), 55 * math.cos(angle));
+        line(knee, ankle, limb);
+        line(
+          ankle,
+          ankle + Offset(17 * math.cos(angle), -17 * math.sin(angle)),
+          limb,
+        );
+      } else {
+        final ankle = Offset(135, 162 - 8 * t),
+            toe = Offset(157 - 3 * t, 163 - 13 * (1 - t));
+        line(knee, ankle);
+        line(ankle, toe, limb);
+      }
+    } else if (id == 'wall-slide') {
+      // Front view; both forearms slide along the wall.
+      canvas.drawRect(const Rect.fromLTWH(35, 6, 170, 161), support);
+      const hip = Offset(120, 112), neck = Offset(120, 55);
+      head(const Offset(120, 33));
+      line(neck, hip);
+      line(hip, const Offset(104, 165));
+      line(hip, const Offset(136, 165));
+      for (final side in [-1.0, 1.0]) {
+        final shoulder = Offset(120 + side * 15, 61),
+            elbow = Offset(120 + side * (46 - 8 * t), 83 - 39 * t),
+            hand = elbow + const Offset(0, -30);
+        line(neck, shoulder);
+        line(shoulder, elbow, limb);
+        line(elbow, hand, limb);
+      }
+    } else if (id == 'standing-march') {
+      line(const Offset(173, 97), const Offset(213, 97), support);
+      line(const Offset(176, 97), const Offset(176, 168), support);
+      line(const Offset(209, 97), const Offset(209, 168), support);
+      line(const Offset(209, 97), const Offset(209, 53), support);
+      const shoulder = Offset(107, 48), hip = Offset(107, 105);
+      final knee = Offset(113 + 36 * t, 135 - 29 * t),
+          foot = Offset(115 + 21 * t, 164 - 26 * t);
+      head(const Offset(107, 29));
+      line(shoulder, hip);
+      line(shoulder, const Offset(176, 97));
+      line(hip, const Offset(101, 165));
+      line(hip, knee, limb);
+      line(knee, foot, limb);
     }
     canvas.restore();
   }

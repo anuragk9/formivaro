@@ -223,6 +223,18 @@ class NutritionApi {
     throw NutritionFailure(message, status: code);
   }
 
+  /// Maps exact external record keys to already-starred personal UUIDs.
+  Future<Map<String, String>> favoriteSources() async {
+    final rows = await _request('GET', '/favorite-sources') as List;
+    return {
+      for (final row in rows)
+        if (row['fdcId'] != null)
+          'usda:${row['fdcId']}': row['foodId'] as String
+        else if (row['indianId'] != null)
+          'indian:${row['indianId']}': row['foodId'] as String,
+    };
+  }
+
   Future<Set<String>> favorites() async =>
       (await _request('GET', '/favorites') as List).cast<String>().toSet();
   Future<List<PersonalFood>> favoriteFoods(String q, {int offset = 0}) async =>

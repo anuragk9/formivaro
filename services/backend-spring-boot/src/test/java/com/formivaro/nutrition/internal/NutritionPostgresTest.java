@@ -156,6 +156,26 @@ class NutritionPostgresTest {
         assertEquals(2L,tx.execute(s->c.setGoal(a,new NutritionConvenienceController.GoalInput(2100,1L))).version());
         tx.executeWithoutResult(s->c.unfavorite(a,id));assertTrue(tx.execute(s->c.favorites(a)).isEmpty());
     }
+    @Test void externalFavoritesExposeExactSourceIdsOnlyForOwner() {
+        var a=account(true);var b=account(true);var unverified=account(false);
+        var c=new NutritionConvenienceController(jdbc,new FitnessAccountAccess(identity,jdbc),nutrition);
+        var store=new CatalogStorage(jdbc,new FitnessAccountAccess(identity,jdbc));
+        String ref="2026.11.17:synthetic:home";
+        var indian=tx.execute(s->store.saveIndian(a,ref,food()));
+        var usda=tx.execute(s->store.save(a,123456L,food()));
+        var other=tx.execute(s->store.saveIndian(b,ref,food()));
+        var custom=tx.execute(s->nutrition.createFood(a,UUID.randomUUID(),food()));
+        tx.executeWithoutResult(s->{c.favorite(a,indian.id());c.favorite(a,usda.id());c.favorite(a,custom.id());c.favorite(b,other.id());});
+        var refs=tx.execute(s->c.favoriteSources(a));
+        assertEquals(2,refs.size());
+        assertTrue(refs.contains(new NutritionConvenienceController.FavoriteSource(indian.id(),null,ref)));
+        assertTrue(refs.contains(new NutritionConvenienceController.FavoriteSource(usda.id(),123456L,null)));
+        assertEquals(java.util.List.of(new NutritionConvenienceController.FavoriteSource(other.id(),null,ref)),tx.execute(s->c.favoriteSources(b)));
+        status(403,()->tx.execute(s->c.favoriteSources(unverified)));
+        tx.executeWithoutResult(s->c.unfavorite(a,indian.id()));
+        assertEquals(1,tx.execute(s->c.favoriteSources(a)).size());
+        assertEquals(1,tx.execute(s->c.favoriteSources(b)).size());
+    }
     @Test void batchIsAtomicAndRetryDoesNotDuplicate() {
         var a=account(true);var b=account(true);var id=UUID.randomUUID();var other=UUID.randomUUID();
         var c=new NutritionConvenienceController(jdbc,new FitnessAccountAccess(identity,jdbc),nutrition);
