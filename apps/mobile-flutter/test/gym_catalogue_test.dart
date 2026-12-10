@@ -6,7 +6,7 @@ import 'package:formivaro/src/exercise_muscles.dart';
 void main() {
   test('every exercise has a named muscle map', () {
     expect(animatedExercises.length, 36);
-    expect(exerciseTargets.length, 60);
+    expect(exerciseTargets.length, 102);
     expect(exerciseTargets.keys.toSet(), containsAll(animatedExercises));
     expect(exerciseTargets['lat-pulldown']!.$1, 'Lats');
     expect(exerciseTargets['leg-extension']!.$1, 'Quads');

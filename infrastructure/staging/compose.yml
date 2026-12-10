@@ -1,0 +1,88 @@
+# Closed test environment; not a public launch configuration.
+name: formivaro-staging
+services:
+  app-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: formivaro
+      POSTGRES_USER: formivaro
+      POSTGRES_PASSWORD: ${STAGING_APP_DB_PASSWORD:?Set staging password}
+    volumes: [app_db:/var/lib/postgresql/data]
+    networks: [app_data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U formivaro -d formivaro']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  identity-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${STAGING_ID_DB_PASSWORD:?Set staging password}
+    volumes: [identity_db:/var/lib/postgresql/data]
+    networks: [identity_data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U keycloak -d keycloak']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: [start, --import-realm]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${STAGING_ID_DB_PASSWORD:?Set staging password}
+      KC_HTTP_ENABLED: 'true'
+      KC_HOSTNAME: https://${STAGING_AUTH_HOST:?Set auth domain}
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: staging-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${STAGING_ADMIN_PASSWORD:?Set admin password}
+    volumes: ['./realm-staging.json:/opt/keycloak/data/import/realm-staging.json:ro']
+    depends_on:
+      identity-db: {condition: service_healthy}
+    networks: [edge, identity_data]
+    restart: unless-stopped
+  backend:
+    build:
+      context: ../../services/backend-spring-boot
+      dockerfile: ../../infrastructure/staging/Dockerfile
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: '8082'
+      DATABASE_URL: jdbc:postgresql://app-db:5432/formivaro
+      DATABASE_USER: formivaro
+      POSTGRES_PASSWORD: ${STAGING_APP_DB_PASSWORD:?Set staging password}
+      OIDC_ISSUER_URI: https://${STAGING_AUTH_HOST:?Set auth domain}/realms/formivaro
+      OIDC_JWK_SET_URI: http://keycloak:8080/realms/formivaro/protocol/openid-connect/certs
+      FORMIVARO_SCAN_ENABLED: 'false'
+      FORMIVARO_RETENTION_ENABLED: 'false'
+      USDA_FDC_API_KEY: ${STAGING_USDA_KEY:-}
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=65'
+    depends_on:
+      app-db: {condition: service_healthy}
+    networks: [edge, app_data]
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    ports: ['80:80','443:443']
+    environment:
+      STAGING_API_HOST: ${STAGING_API_HOST:?Set API domain}
+      STAGING_AUTH_HOST: ${STAGING_AUTH_HOST:?Set auth domain}
+      STAGING_TLS_EMAIL: ${STAGING_TLS_EMAIL:?Set TLS contact email}
+    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy_data:/data', 'caddy_config:/config']
+    networks: [edge]
+    restart: unless-stopped
+networks:
+  edge: {}
+  app_data: {internal: true}
+  identity_data: {internal: true}
+volumes:
+  app_db: {}
+  identity_db: {}
+  caddy_data: {}
+  caddy_config: {}

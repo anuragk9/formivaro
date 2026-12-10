@@ -4,7 +4,7 @@ const lime = Color(0xffbef264);
 const ink = Color(0xff142015);
 const emerald = Color(0xff176b4b);
 
-ThemeData formivaroTheme(Brightness brightness) {
+ThemeData _baseFormivaroTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final scheme = ColorScheme.fromSeed(
     seedColor: emerald,
@@ -41,6 +41,47 @@ ThemeData formivaroTheme(Brightness brightness) {
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide.none,
+      ),
+    ),
+  );
+}
+
+// Release 7 shared visual treatment. Preserve panel layout and local fixes.
+ThemeData formivaroTheme(Brightness brightness) {
+  final base = _baseFormivaroTheme(brightness);
+  final dark = brightness == Brightness.dark;
+  final colors = base.colorScheme.copyWith(
+    surface: dark ? const Color(0xff101716) : const Color(0xfff4f7f5),
+    surfaceContainer: dark ? const Color(0xff1b2724) : Colors.white,
+  );
+  return base.copyWith(
+    colorScheme: colors,
+    scaffoldBackgroundColor: colors.surface,
+    textTheme: base.textTheme.copyWith(
+      headlineSmall: base.textTheme.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -.7,
+      ),
+      titleLarge: base.textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+        letterSpacing: -.3,
+      ),
+      titleMedium: base.textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+      ),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.35),
+    ),
+    appBarTheme: base.appBarTheme.copyWith(
+      backgroundColor: colors.surface,
+      centerTitle: false,
+    ),
+    navigationBarTheme: base.navigationBarTheme.copyWith(
+      backgroundColor: colors.surfaceContainer,
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
   );

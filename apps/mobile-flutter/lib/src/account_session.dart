@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+const mealRecoveryStorageKey = 'formivaro.pending.meal.v1';
 const accountIssuer = String.fromEnvironment(
   'OIDC_ISSUER_URI',
   defaultValue: 'http://localhost:8081/realms/formivaro',
@@ -63,6 +64,7 @@ class DeviceSessionVault implements SessionVault {
   @override
   Future<void> clear() async {
     await _storage.delete(key: _key);
+    await _storage.delete(key: mealRecoveryStorageKey);
     if (await read() != null) {
       throw const AccountFailure(
         'Could not clear saved session. Retry sign-out.',

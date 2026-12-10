@@ -20,4 +20,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 flutter:
+  assets:
+    - assets/exercise_media/
   uses-material-design: true

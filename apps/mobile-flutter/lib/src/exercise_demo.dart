@@ -67,7 +67,8 @@ class _ExerciseDemoState extends State<ExerciseDemo>
     duration: const Duration(seconds: 4),
   );
   bool _playing = false;
-  String? _mediaAsset, _mediaCredit;
+  String? _mediaAsset, _mediaCredit, _posterAsset, _peakAsset;
+  bool _showPeak = false;
   @override
   void initState() {
     super.initState();
@@ -81,19 +82,29 @@ class _ExerciseDemoState extends State<ExerciseDemo>
       );
       final row = (jsonDecode(raw) as Map<String, dynamic>)[widget.id];
       if (row is! Map<String, dynamic>) return;
-      final asset = row['asset'], credit = row['credit'];
-      if (asset is! String ||
-          credit is! String ||
-          credit.trim().isEmpty ||
-          asset != 'assets/exercise_media/${widget.id}.gif')
-        return;
+      final asset = row['asset'],
+          poster = row['poster'],
+          peak = row['peak'],
+          credit = row['credit'];
+      if (credit is! String || credit.trim().isEmpty) return;
+      final expected = 'assets/exercise_media/${widget.id}';
+      final validGif = asset is String && asset == '$expected.gif';
+      final validPoster =
+          poster is String &&
+          ['$expected.webp', '$expected.jpg', '$expected.png'].contains(poster);
+      if (!validGif && !validPoster) return;
       if (mounted)
         setState(() {
-          _mediaAsset = asset;
+          _mediaAsset = validGif ? asset : null;
+          _posterAsset = validPoster ? poster : null;
+          _peakAsset =
+              validPoster && peak is String && peak == '$expected-peak.webp'
+              ? peak
+              : null;
           _mediaCredit = credit;
         });
     } catch (_) {
-      /* Optional locally bundled media; default to original sketch. */
+      /* Optional reviewed media; retain honest fallback. */
     }
   }
 
@@ -147,6 +158,23 @@ class _ExerciseDemoState extends State<ExerciseDemo>
                   ),
                 ),
               )
+            else if (_posterAsset != null &&
+                (!_playing ||
+                    reduced ||
+                    !animatedExercises.contains(widget.id)))
+              SizedBox(
+                width: 300,
+                height: 260,
+                child: Image.asset(
+                  _showPeak && _peakAsset != null ? _peakAsset! : _posterAsset!,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, error, stack) => const Center(
+                    child: Text(
+                      'Illustration unavailable. See muscle map and instructions.',
+                    ),
+                  ),
+                ),
+              )
             else if (animatedExercises.contains(widget.id))
               SizedBox(
                 width: 280,
@@ -178,6 +206,13 @@ class _ExerciseDemoState extends State<ExerciseDemo>
               const Text(
                 'Movement media not installed. See target muscles and written instructions below.',
               ),
+            if (_posterAsset != null && !_playing && _peakAsset != null)
+              OutlinedButton(
+                onPressed: () => setState(() => _showPeak = !_showPeak),
+                child: Text(_showPeak ? 'Show start pose' : 'Show end pose'),
+              ),
+            if (_posterAsset != null && !_playing)
+              const Text('Reviewed still illustration (not motion).'),
             if (!reduced &&
                 (animatedExercises.contains(widget.id) || _mediaAsset != null))
               OutlinedButton.icon(

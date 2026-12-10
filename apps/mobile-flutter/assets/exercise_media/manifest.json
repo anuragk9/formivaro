@@ -1,0 +1,610 @@
+{
+  "wall-pushup": {
+    "poster": "assets/exercise_media/wall-pushup.webp",
+    "peak": "assets/exercise_media/wall-pushup-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "wall-push-ups"
+  },
+  "bridge": {
+    "poster": "assets/exercise_media/bridge.webp",
+    "peak": "assets/exercise_media/bridge-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "glute-bridge"
+  },
+  "bird-dog": {
+    "poster": "assets/exercise_media/bird-dog.webp",
+    "peak": "assets/exercise_media/bird-dog-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "bird-dog"
+  },
+  "dumbbell-row": {
+    "poster": "assets/exercise_media/dumbbell-row.webp",
+    "peak": "assets/exercise_media/dumbbell-row-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "single-arm-db-row"
+  },
+  "goblet-squat": {
+    "poster": "assets/exercise_media/goblet-squat.webp",
+    "peak": "assets/exercise_media/goblet-squat-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "goblet-squat"
+  },
+  "dumbbell-press": {
+    "poster": "assets/exercise_media/dumbbell-press.webp",
+    "peak": "assets/exercise_media/dumbbell-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "dumbbell-floor-press"
+  },
+  "dumbbell-curl": {
+    "poster": "assets/exercise_media/dumbbell-curl.webp",
+    "peak": "assets/exercise_media/dumbbell-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "bicep-curl"
+  },
+  "barbell-bench-press": {
+    "poster": "assets/exercise_media/barbell-bench-press.webp",
+    "peak": "assets/exercise_media/barbell-bench-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "bench-press"
+  },
+  "incline-dumbbell-press": {
+    "poster": "assets/exercise_media/incline-dumbbell-press.webp",
+    "peak": "assets/exercise_media/incline-dumbbell-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "incline-db-press"
+  },
+  "chest-press-machine": {
+    "poster": "assets/exercise_media/chest-press-machine.webp",
+    "peak": "assets/exercise_media/chest-press-machine-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "chest-press-machine"
+  },
+  "pec-deck": {
+    "poster": "assets/exercise_media/pec-deck.webp",
+    "peak": "assets/exercise_media/pec-deck-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "pec-deck"
+  },
+  "lat-pulldown": {
+    "poster": "assets/exercise_media/lat-pulldown.webp",
+    "peak": "assets/exercise_media/lat-pulldown-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "lat-pulldown"
+  },
+  "seated-cable-row": {
+    "poster": "assets/exercise_media/seated-cable-row.webp",
+    "peak": "assets/exercise_media/seated-cable-row-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "seated-cable-row"
+  },
+  "dumbbell-shoulder-press": {
+    "poster": "assets/exercise_media/dumbbell-shoulder-press.webp",
+    "peak": "assets/exercise_media/dumbbell-shoulder-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "dumbbell-shoulder-press"
+  },
+  "lateral-raise": {
+    "poster": "assets/exercise_media/lateral-raise.webp",
+    "peak": "assets/exercise_media/lateral-raise-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "lateral-raise"
+  },
+  "barbell-curl": {
+    "poster": "assets/exercise_media/barbell-curl.webp",
+    "peak": "assets/exercise_media/barbell-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "barbell-curl"
+  },
+  "hammer-curl": {
+    "poster": "assets/exercise_media/hammer-curl.webp",
+    "peak": "assets/exercise_media/hammer-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "hammer-curl"
+  },
+  "triceps-pushdown": {
+    "poster": "assets/exercise_media/triceps-pushdown.webp",
+    "peak": "assets/exercise_media/triceps-pushdown-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "tricep-pushdown"
+  },
+  "leg-press": {
+    "poster": "assets/exercise_media/leg-press.webp",
+    "peak": "assets/exercise_media/leg-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "leg-press"
+  },
+  "leg-extension": {
+    "poster": "assets/exercise_media/leg-extension.webp",
+    "peak": "assets/exercise_media/leg-extension-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "leg-extension"
+  },
+  "leg-curl": {
+    "poster": "assets/exercise_media/leg-curl.webp",
+    "peak": "assets/exercise_media/leg-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "seated-leg-curl"
+  },
+  "barbell-squat": {
+    "poster": "assets/exercise_media/barbell-squat.webp",
+    "peak": "assets/exercise_media/barbell-squat-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "squat"
+  },
+  "romanian-deadlift": {
+    "poster": "assets/exercise_media/romanian-deadlift.webp",
+    "peak": "assets/exercise_media/romanian-deadlift-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "romanian-deadlift"
+  },
+  "dumbbell-shrug": {
+    "poster": "assets/exercise_media/dumbbell-shrug.webp",
+    "peak": "assets/exercise_media/dumbbell-shrug-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "db-shrug"
+  },
+  "standing-calf-machine": {
+    "poster": "assets/exercise_media/standing-calf-machine.webp",
+    "peak": "assets/exercise_media/standing-calf-machine-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "standing-calf-raise"
+  },
+  "cable-face-pull": {
+    "poster": "assets/exercise_media/cable-face-pull.webp",
+    "peak": "assets/exercise_media/cable-face-pull-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "face-pull"
+  },
+  "ab-crunch": {
+    "poster": "assets/exercise_media/ab-crunch.webp",
+    "peak": "assets/exercise_media/ab-crunch-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "crunches"
+  },
+  "flat-dumbbell-bench": {
+    "poster": "assets/exercise_media/flat-dumbbell-bench.webp",
+    "peak": "assets/exercise_media/flat-dumbbell-bench-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "db-bench-press"
+  },
+  "incline-barbell-press": {
+    "poster": "assets/exercise_media/incline-barbell-press.webp",
+    "peak": "assets/exercise_media/incline-barbell-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "incline-bench-press"
+  },
+  "cable-crossover": {
+    "poster": "assets/exercise_media/cable-crossover.webp",
+    "peak": "assets/exercise_media/cable-crossover-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "cable-fly"
+  },
+  "dumbbell-fly": {
+    "poster": "assets/exercise_media/dumbbell-fly.webp",
+    "peak": "assets/exercise_media/dumbbell-fly-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "db-fly"
+  },
+  "reverse-pec-deck": {
+    "poster": "assets/exercise_media/reverse-pec-deck.webp",
+    "peak": "assets/exercise_media/reverse-pec-deck-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "machine-reverse-fly"
+  },
+  "straight-arm-pulldown": {
+    "poster": "assets/exercise_media/straight-arm-pulldown.webp",
+    "peak": "assets/exercise_media/straight-arm-pulldown-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "straight-arm-pulldown"
+  },
+  "chest-supported-row": {
+    "poster": "assets/exercise_media/chest-supported-row.webp",
+    "peak": "assets/exercise_media/chest-supported-row-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "chest-supported-machine-row"
+  },
+  "one-arm-cable-row": {
+    "poster": "assets/exercise_media/one-arm-cable-row.webp",
+    "peak": "assets/exercise_media/one-arm-cable-row-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "one-arm-seated-cable-row"
+  },
+  "front-raise": {
+    "poster": "assets/exercise_media/front-raise.webp",
+    "peak": "assets/exercise_media/front-raise-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "dumbbell-front-raise"
+  },
+  "machine-shoulder-press": {
+    "poster": "assets/exercise_media/machine-shoulder-press.webp",
+    "peak": "assets/exercise_media/machine-shoulder-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "machine-shoulder-press"
+  },
+  "cable-lateral-raise": {
+    "poster": "assets/exercise_media/cable-lateral-raise.webp",
+    "peak": "assets/exercise_media/cable-lateral-raise-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "cable-lateral-raise"
+  },
+  "preacher-curl": {
+    "poster": "assets/exercise_media/preacher-curl.webp",
+    "peak": "assets/exercise_media/preacher-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "machine-preacher-curl"
+  },
+  "incline-curl": {
+    "poster": "assets/exercise_media/incline-curl.webp",
+    "peak": "assets/exercise_media/incline-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "incline-db-curl"
+  },
+  "cable-curl": {
+    "poster": "assets/exercise_media/cable-curl.webp",
+    "peak": "assets/exercise_media/cable-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "cable-curl"
+  },
+  "overhead-rope-extension": {
+    "poster": "assets/exercise_media/overhead-rope-extension.webp",
+    "peak": "assets/exercise_media/overhead-rope-extension-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "cable-overhead-tricep-extension"
+  },
+  "hack-squat": {
+    "poster": "assets/exercise_media/hack-squat.webp",
+    "peak": "assets/exercise_media/hack-squat-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "hack-squat"
+  },
+  "lying-leg-curl": {
+    "poster": "assets/exercise_media/lying-leg-curl.webp",
+    "peak": "assets/exercise_media/lying-leg-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "leg-curl"
+  },
+  "seated-calf-raise": {
+    "poster": "assets/exercise_media/seated-calf-raise.webp",
+    "peak": "assets/exercise_media/seated-calf-raise-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "seated-calf-raise"
+  },
+  "cable-crunch": {
+    "poster": "assets/exercise_media/cable-crunch.webp",
+    "peak": "assets/exercise_media/cable-crunch-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "cable-crunch"
+  },
+  "reverse-crunch": {
+    "poster": "assets/exercise_media/reverse-crunch.webp",
+    "peak": "assets/exercise_media/reverse-crunch-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "reverse-crunches"
+  },
+  "push-up": {
+    "poster": "assets/exercise_media/push-up.webp",
+    "peak": "assets/exercise_media/push-up-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "push-up"
+  },
+  "smith-bench-press": {
+    "poster": "assets/exercise_media/smith-bench-press.webp",
+    "peak": "assets/exercise_media/smith-bench-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "smith-machine-bench-press"
+  },
+  "incline-push-up": {
+    "poster": "assets/exercise_media/incline-push-up.webp",
+    "peak": "assets/exercise_media/incline-push-up-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "incline-push-ups"
+  },
+  "close-grip-bench": {
+    "poster": "assets/exercise_media/close-grip-bench.webp",
+    "peak": "assets/exercise_media/close-grip-bench-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "close-grip-bench-press"
+  },
+  "assisted-pull-up": {
+    "poster": "assets/exercise_media/assisted-pull-up.webp",
+    "peak": "assets/exercise_media/assisted-pull-up-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "assisted-pull-ups"
+  },
+  "wide-lat-pulldown": {
+    "poster": "assets/exercise_media/wide-lat-pulldown.webp",
+    "peak": "assets/exercise_media/wide-lat-pulldown-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "lat-pulldown"
+  },
+  "close-lat-pulldown": {
+    "poster": "assets/exercise_media/close-lat-pulldown.webp",
+    "peak": "assets/exercise_media/close-lat-pulldown-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "close-grip-lat-pulldown"
+  },
+  "underhand-lat-pulldown": {
+    "poster": "assets/exercise_media/underhand-lat-pulldown.webp",
+    "peak": "assets/exercise_media/underhand-lat-pulldown-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "reverse-grip-lat-pulldown"
+  },
+  "barbell-row": {
+    "poster": "assets/exercise_media/barbell-row.webp",
+    "peak": "assets/exercise_media/barbell-row-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "barbell-row"
+  },
+  "back-extension": {
+    "poster": "assets/exercise_media/back-extension.webp",
+    "peak": "assets/exercise_media/back-extension-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "back-extension"
+  },
+  "seated-dumbbell-press": {
+    "poster": "assets/exercise_media/seated-dumbbell-press.webp",
+    "peak": "assets/exercise_media/seated-dumbbell-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "seated-db-press"
+  },
+  "arnold-press": {
+    "poster": "assets/exercise_media/arnold-press.webp",
+    "peak": "assets/exercise_media/arnold-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "arnold-press"
+  },
+  "bent-over-rear-fly": {
+    "poster": "assets/exercise_media/bent-over-rear-fly.webp",
+    "peak": "assets/exercise_media/bent-over-rear-fly-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "dumbbell-reverse-fly"
+  },
+  "barbell-shrug": {
+    "poster": "assets/exercise_media/barbell-shrug.webp",
+    "peak": "assets/exercise_media/barbell-shrug-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "shrug"
+  },
+  "concentration-curl": {
+    "poster": "assets/exercise_media/concentration-curl.webp",
+    "peak": "assets/exercise_media/concentration-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "concentration-curl"
+  },
+  "ez-bar-curl": {
+    "poster": "assets/exercise_media/ez-bar-curl.webp",
+    "peak": "assets/exercise_media/ez-bar-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "ez-bar-curl"
+  },
+  "reverse-barbell-curl": {
+    "poster": "assets/exercise_media/reverse-barbell-curl.webp",
+    "peak": "assets/exercise_media/reverse-barbell-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "reverse-curl"
+  },
+  "rope-hammer-curl": {
+    "poster": "assets/exercise_media/rope-hammer-curl.webp",
+    "peak": "assets/exercise_media/rope-hammer-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "cable-hammer-curl"
+  },
+  "seated-dumbbell-curl": {
+    "poster": "assets/exercise_media/seated-dumbbell-curl.webp",
+    "peak": "assets/exercise_media/seated-dumbbell-curl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "seated-dumbbell-curl"
+  },
+  "single-arm-pushdown": {
+    "poster": "assets/exercise_media/single-arm-pushdown.webp",
+    "peak": "assets/exercise_media/single-arm-pushdown-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "single-arm-tricep-pushdown"
+  },
+  "dumbbell-overhead-extension": {
+    "poster": "assets/exercise_media/dumbbell-overhead-extension.webp",
+    "peak": "assets/exercise_media/dumbbell-overhead-extension-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "overhead-tricep-extension"
+  },
+  "dumbbell-kickback": {
+    "poster": "assets/exercise_media/dumbbell-kickback.webp",
+    "peak": "assets/exercise_media/dumbbell-kickback-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "tricep-kickback"
+  },
+  "smith-squat": {
+    "poster": "assets/exercise_media/smith-squat.webp",
+    "peak": "assets/exercise_media/smith-squat-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "smith-machine-squat"
+  },
+  "front-barbell-squat": {
+    "poster": "assets/exercise_media/front-barbell-squat.webp",
+    "peak": "assets/exercise_media/front-barbell-squat-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "front-squat"
+  },
+  "bodyweight-squat": {
+    "poster": "assets/exercise_media/bodyweight-squat.webp",
+    "peak": "assets/exercise_media/bodyweight-squat-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "bodyweight-squat"
+  },
+  "single-leg-press": {
+    "poster": "assets/exercise_media/single-leg-press.webp",
+    "peak": "assets/exercise_media/single-leg-press-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "single-leg-press"
+  },
+  "barbell-hip-thrust": {
+    "poster": "assets/exercise_media/barbell-hip-thrust.webp",
+    "peak": "assets/exercise_media/barbell-hip-thrust-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "hip-thrust"
+  },
+  "dumbbell-rdl": {
+    "poster": "assets/exercise_media/dumbbell-rdl.webp",
+    "peak": "assets/exercise_media/dumbbell-rdl-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "dumbbell-romanian-deadlift"
+  },
+  "dead-bug": {
+    "poster": "assets/exercise_media/dead-bug.webp",
+    "peak": "assets/exercise_media/dead-bug-peak.webp",
+    "credit": "Exercise data by RepDB (repdb.co) \u00b7 Free-tier illustrations",
+    "source": "https://repdb.co",
+    "license": "RepDB Free Tier License v1.0",
+    "providerId": "dead-bug"
+  }
+}

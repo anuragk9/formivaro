@@ -4,8 +4,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class GymCatalogueTest {
     @Test void catalogueAndWeights(){
-        assertEquals(60,WorkoutPlan.CATALOGUE.size());
-        assertEquals(60,WorkoutPlan.CATALOGUE.stream().map(WorkoutPlan.Exercise::id).distinct().count());
+        assertEquals(102,WorkoutPlan.CATALOGUE.size());
+        assertEquals(102,WorkoutPlan.CATALOGUE.stream().map(WorkoutPlan.Exercise::id).distinct().count());
         for(String id:new String[]{"leg-press","lat-pulldown","barbell-bench-press","dumbbell-curl"})
             assertTrue(WorkoutPlan.supportsExternalLoad(WorkoutPlan.find(id)));
         assertFalse(WorkoutPlan.supportsExternalLoad(WorkoutPlan.find("bridge")));

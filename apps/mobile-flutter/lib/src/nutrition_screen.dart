@@ -1,3 +1,4 @@
+import 'meal_recovery.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -43,6 +44,88 @@ class NutritionScreenState extends State<NutritionScreen> {
   bool _busy = false, _blocked = false, _sessionEnded = false;
   String _error = '';
   Future<void> Function()? _pending;
+
+  final _mealRecovery = MealRecovery();
+  bool get _durableMealEnabled =>
+      widget.apiOverride == null && widget.session.remembered;
+  Future<String> _recoveryOwner() async =>
+      mealRecoveryOwner(await widget.session.accessToken());
+  Future<void> _recoverMeal() async {
+    if (_busy || _blocked || _pending != null || !_durableMealEnabled) return;
+    PendingMeal? found;
+    await _run(() async {
+      found = await _mealRecovery.read(await _recoveryOwner());
+      if (found == null) _error = 'No pending meal on this device.';
+    });
+    final meal = found;
+    if (!mounted || meal == null || _blocked) return;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Recover pending food entry?'),
+        content: Text(
+          '${meal.data['date']} · ${meal.data['meal']} · ${meal.data['grams']} g. The server may already have saved it. Retry uses the exact original ID; discard does not undo a server write.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Later'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, 'discard'),
+            child: const Text('Discard local retry'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, 'retry'),
+            child: const Text('Retry entry'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'discard') {
+      await _run(() async {
+        await _mealRecovery.remove(meal);
+      });
+      if (mounted && !_blocked && _error.isEmpty) await _load();
+    } else if (action == 'retry') {
+      await _write(() => _sendRecoveredMeal(meal));
+    }
+  }
+
+  Future<void> _sendRecoveredMeal(PendingMeal meal) async {
+    if (await _recoveryOwner() != meal.owner)
+      throw const NutritionFailure(
+        'Pending meal belongs to a different account.',
+        status: 409,
+      );
+    await _api.saveEntry(meal.id, meal.data);
+    await _mealRecovery.remove(meal);
+  }
+
+  Future<void> _addWithRecovery(String id, Map<String, Object?> data) async {
+    if (!_durableMealEnabled) {
+      await _write(() async {
+        await _api.saveEntry(id, data);
+      });
+      return;
+    }
+    PendingMeal? prepared;
+    await _run(() async {
+      final owner = await _recoveryOwner();
+      if (await _mealRecovery.read(owner) != null) {
+        _error =
+            'Resolve the saved pending meal before adding another. Use Recover pending food entry.';
+        return;
+      }
+      final meal = PendingMeal(owner, id, data);
+      await _mealRecovery.reserve(meal);
+      prepared = meal;
+    });
+    final meal = prepared;
+    if (mounted && meal != null && !_blocked)
+      await _write(() => _sendRecoveredMeal(meal));
+  }
 
   DateTime get _today => accountToday(widget.timeZone);
   @override
@@ -291,9 +374,7 @@ class NutritionScreenState extends State<NutritionScreen> {
     };
     // Remove the suggestion once a write is initiated; uncertain writes retain their exact retry ID.
     if (suggestion != null) setState(() => _suggestions.remove(suggestion));
-    await _write(() async {
-      await _api.saveEntry(id, data);
-    });
+    await _addWithRecovery(id, data);
   }
 
   Future<void> _editGoal() async {
@@ -804,6 +885,15 @@ class NutritionScreenState extends State<NutritionScreen> {
             'Fuel your day',
             subtitle: 'Your private food diary · saved to your account',
           ),
+        if (_durableMealEnabled)
+          OutlinedButton.icon(
+            onPressed: _busy || _blocked || _pending != null
+                ? null
+                : _recoverMeal,
+            icon: const Icon(Icons.sync),
+            label: const Text('Recover pending food entry'),
+          ),
+
         FilledButton.icon(
           onPressed: _enabled ? _manageMeals : null,
           icon: const Icon(Icons.bookmark_outline),

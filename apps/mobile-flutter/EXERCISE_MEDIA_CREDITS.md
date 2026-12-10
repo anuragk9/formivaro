@@ -1,0 +1,1 @@
+Exercise data by [RepDB (repdb.co)](https://repdb.co). Free-tier in-app illustrations only. [Licence](https://github.com/RepDB/exercise-dataset/blob/main/LICENSE-DATA.md). Do not redistribute as a dataset.

@@ -1,0 +1,31 @@
+{
+    email {$STAGING_TLS_EMAIL}
+}
+{$STAGING_API_HOST} {
+    header {
+        Strict-Transport-Security "max-age=86400"
+        X-Content-Type-Options nosniff
+        -Server
+    }
+    @api path /api/v1/*
+    handle @api {
+        reverse_proxy backend:8082
+    }
+    handle {
+        respond 404
+    }
+}
+{$STAGING_AUTH_HOST} {
+    header {
+        Strict-Transport-Security "max-age=86400"
+        X-Content-Type-Options nosniff
+        -Server
+    }
+    @oidc path /realms/formivaro /realms/formivaro/* /resources/*
+    handle @oidc {
+        reverse_proxy keycloak:8080
+    }
+    handle {
+        respond 404
+    }
+}
